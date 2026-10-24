@@ -10,6 +10,21 @@ do meio (0.**3**.0).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Uma sala por workspace do Maestri, com nomes fixos.** O Habblaud lê os workspaces do Maestri (`~/.maestri`, só
+  leitura) e junta na mesma sala o Maestro e os agentes que ele recruta, mesmo que rodem em outro terminal ou numa
+  worktree do repositório. A sala ganha o nome do workspace (um apelido em `rooms.json` continua valendo). O chefe
+  da sala (o terminal na raiz do workspace) fica com o primeiro nome do projeto e cada ajudante, com o primeiro nome
+  livre da lista do projeto, na ordem de chegada; os nomes ficam gravados em `names.json` e são os mesmos depois de
+  fechar e abrir terminais ou reiniciar o escritório. `HABBLAUD_MAESTRI=0` desliga, `HABBLAUD_MAESTRI_DIR` troca a
+  pasta. Quem não é de nenhum workspace continua numa sala por pasta, com o nome sorteado.
+
+### Corrigido
+
+- **Os nomes da recepção, dos banheiros, da copa e do lounge não somem mais na visão geral.** Eles só apareciam com
+  o zoom abaixo de 1,4, e numa tela grande a visão geral enquadra o prédio acima disso. Agora ficam em qualquer zoom.
+
 ## [1.0.3] - 2026-10-16
 
 ### Corrigido

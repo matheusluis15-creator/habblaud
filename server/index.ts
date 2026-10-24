@@ -3,6 +3,7 @@
 //   npm run dev    -> tsx server/index.ts --dev (Vite em middleware mode, HMR no mesmo servidor)
 //   npm start      -> node dist/server/index.js (serve dist/client)
 import http from 'node:http';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { codexDirsRefused, isDefaultDir } from './accounts/detect';
 import { AccountsService } from './accounts/service';
@@ -18,6 +19,7 @@ import { TIMELINE_DIR, TimelineRecorder } from './history/timeline';
 import { DayStatsService } from './history/daystats';
 import { describeStateMigration, legacyEnvWarning, migrateLegacyStateDir } from './legacy';
 import { errMsg, log } from './log';
+import { MaestriWorkspaces } from './model/maestri';
 import { NameStore } from './model/names';
 import { Office } from './model/office';
 import { RoomAliases } from './model/room-aliases';
@@ -113,9 +115,13 @@ const accounts = new AccountsService({
   usageDir: config.usageDir,
   onChange: () => late.office?.markDirty(),
 });
+// Salas por projeto do Maestri (~/.maestri; HABBLAUD_MAESTRI_DIR troca a pasta, HABBLAUD_MAESTRI=0 desliga).
+const maestriFlag = process.env.HABBLAUD_MAESTRI?.trim();
+const maestri = new MaestriWorkspaces(maestriFlag && !isTruthy(maestriFlag) ? null : process.env.HABBLAUD_MAESTRI_DIR?.trim() || join(homedir(), '.maestri'));
 const office = new Office({
   names,
   roomAlias: (path) => roomAliases.get(path),
+  maestri,
   version: config.version,
   // No modo dev o Vite serve o cliente direto do código-fonte: não há build para comparar.
   build: config.dev ? undefined : createBuildReader(config.rootDir),

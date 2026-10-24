@@ -28,8 +28,11 @@ import { nameKey, type AppearanceParts } from '../../shared/appearance';
 import { DemoSimulator } from '../../shared/demo/simulator';
 import { describeGitHubEvent, githubEventKey, RoomEffects, type GitHubEvent } from '../../shared/github';
 import { hash32 } from '../../shared/hash';
+import type { PersonName } from '../../shared/names';
 import { applyPermission } from '../permissions/registry';
-import type { NameStore, StoredCharacter } from './names';
+import type { MaestriWorkspaces } from './maestri';
+import { NameSet, type NameStore, type StoredCharacter } from './names';
+import { pathKey } from './room-aliases';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 import { tr } from '../../shared/i18n';
 import type { WorldMeta } from '../../shared/world/api';
@@ -56,6 +59,11 @@ export interface OfficeDeps {
   names: NameStore;
   /** Nome escolhido pelo usuário para a sala da pasta (model/room-aliases.ts), se houver. */
   roomAlias?: (path: string) => string | undefined;
+  /**
+   * Workspaces do Maestri (model/maestri.ts): quem trabalha numa pasta do projeto (inclusive worktrees) senta na sala
+   * dele, e os agentes dessa sala recebem nomes fixos do projeto. Ausente = uma sala por pasta, como antes.
+   */
+  maestri?: MaestriWorkspaces;
   version: string;
   /** Build do cliente servido (ver OfficeSnapshot.meta.build); ausente no modo dev e nos testes. */
   build?: () => string | undefined;
@@ -174,22 +182,6 @@ function cloneAgent(a: AgentInfo): AgentInfo {
   if (a.shells) c.shells = a.shells.map((j) => ({ ...j }));
   if (a.parts) c.parts = { ...a.parts };
   return c;
-}
-
-/**
- * Nomes em uso, comparados sem diferenciar caixa nem forma Unicode: pickName e NameStore.assign só chamam `has`, então
- * "Ana" (guardado ou do pool) conta como ocupado quando "ana" foi escolhido para uma sala.
- */
-class NameSet extends Set<string> {
-  private folded = new Set<string>();
-  override add(name: string): this {
-    // O construtor de Set chama add antes dos campos existirem: só use `new NameSet()` sem argumentos.
-    this.folded?.add(nameKey(name));
-    return super.add(name);
-  }
-  override has(name: string): boolean {
-    return this.folded.has(nameKey(name));
-  }
 }
 
 const byStart = (a: ShellJob, b: ShellJob) => a.startedAt - b.startedAt || a.id.localeCompare(b.id);
@@ -322,12 +314,15 @@ export class Office {
       this.setStatus(p.id, p.status, p.waitingFor);
       return;
     }
-    const roomId = normalizeCwd(p.cwd);
+    const project = this.deps.maestri?.resolve(p.cwd);
+    const roomId = normalizeCwd(project ? project.root : p.cwd);
     this.ensureRoom(roomId, now);
-    const chosen = this.roomCharacter(roomId, p.id, p.sessionId);
+    // Na sala de um projeto, o personagem escolhido no editor é do chefe; os ajudantes usam os nomes fixos do projeto.
+    const chief = project !== undefined && pathKey(p.cwd) === pathKey(project.root);
+    const chosen = !project || chief ? this.roomCharacter(roomId, p.id, p.sessionId) : undefined;
     // A mesma sessão retomada noutro processo (ex.: "Assumir aqui") mantém o nome, mesmo com o processo antigo
     // ainda saindo do escritório.
-    const person = chosen ?? this.deps.names.assign(p.sessionId, this.takenNames(undefined, p.sessionId));
+    const person = chosen ?? (project ? this.projectPerson(roomId, chief, p.sessionId) : this.deps.names.assign(p.sessionId, this.takenNames(undefined, p.sessionId)));
     const info: AgentInfo = {
       id: p.id,
       kind: 'main',
@@ -1010,17 +1005,46 @@ export class Office {
 
   /**
    * Nomes que o sorteio não pode dar: os de quem está no escritório (menos `exceptId` e os agentes principais da sessão
-   * `exceptSession`) e os escolhidos para as salas.
+   * `exceptSession`) e os reservados às salas (personagens escolhidos e nomes fixos dos projetos).
    */
   private takenNames(exceptId?: string, exceptSession?: string): Set<string> {
+    const used = this.activeNames(exceptId, exceptSession);
+    for (const n of this.deps.names.reservedNames().keys()) used.add(n);
+    return used;
+  }
+
+  private activeNames(exceptId?: string, exceptSession?: string): NameSet {
     const used = new NameSet();
     for (const r of this.agents.values()) {
       if (r.info.id === exceptId || (exceptSession && r.info.kind === 'main' && r.info.sessionId === exceptSession)) continue;
       used.add(r.info.name);
     }
     for (const a of this.demoSnap?.agents ?? []) used.add(a.name);
-    for (const n of this.deps.names.reservedNames().keys()) used.add(n);
     return used;
+  }
+
+  /**
+   * Nome fixo de quem chega na sala de um projeto: o chefe fica com a posição 0; cada ajudante, com a primeira posição
+   * livre a partir da 1 (ordem de chegada). Uma sessão que já tinha uma posição de ajudante volta para ela, se livre.
+   */
+  private projectPerson(roomId: string, chief: boolean, sessionId: string): PersonName {
+    const names = this.deps.names;
+    const inUse = this.activeNames(undefined, sessionId);
+    let person: PersonName | undefined;
+    if (chief) {
+      const p = names.rosterSlotName(roomId, 0, inUse);
+      if (!inUse.has(p.name)) person = p;
+    } else {
+      const prev = names.get(sessionId);
+      const slot = prev ? names.rosterSlot(roomId, prev.name) : -1;
+      if (slot >= 1 && !inUse.has(prev!.name)) person = names.rosterPerson(roomId, slot);
+    }
+    for (let slot = 1; !person; slot++) {
+      const p = names.rosterSlotName(roomId, slot, inUse);
+      if (!inUse.has(p.name)) person = p;
+    }
+    names.remember(sessionId, person);
+    return person;
   }
 
   private descendants(id: string): AgentRecord[] {
@@ -1050,8 +1074,9 @@ export class Office {
     for (const r of this.demoSnap?.rooms ?? []) paths.set(r.id, r.path);
     this.roomNames = roomDisplayNames(paths);
     for (const [id, path] of paths) {
-      const alias = this.deps.roomAlias?.(path);
-      if (alias) this.roomNames.set(id, alias);
+      // Nome escolhido pela pessoa; senão o do workspace do Maestri; senão o da pasta.
+      const name = this.deps.roomAlias?.(path) ?? this.deps.maestri?.byRoot(path)?.name;
+      if (name) this.roomNames.set(id, name);
     }
   }
 

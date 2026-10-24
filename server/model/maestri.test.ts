@@ -1,0 +1,221 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setQuiet } from '../log';
+import { tempDir } from '../test/fixtures';
+import { MaestriWorkspaces } from './maestri';
+import { NameStore } from './names';
+import { Office } from './office';
+
+setQuiet(true);
+
+const fwd = (p: string) => p.replace(/\\/g, '/');
+
+function writeJson(file: string, data: unknown): void {
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, JSON.stringify(data));
+}
+
+describe('Maestri: projetos', () => {
+  let tmp: ReturnType<typeof tempDir>;
+  let maestriDir: string;
+  let cernon: string;
+  let habblaud: string;
+
+  beforeEach(() => {
+    tmp = tempDir();
+    maestriDir = join(tmp.dir, 'maestri');
+    cernon = join(tmp.dir, 'projetos', 'cernon');
+    habblaud = join(tmp.dir, 'projetos', 'habblaud');
+    mkdirSync(join(cernon, '.git'), { recursive: true });
+    mkdirSync(habblaud, { recursive: true });
+    const ws = (id: string, name: string, root: string) =>
+      writeJson(join(maestriDir, 'workspaces', id, 'workspace.json'), { payload: { id, name, workingDirectory: root }, schemaVersion: 2 });
+    ws('w-cernon', 'Cernon', cernon);
+    ws('w-hab', 'Arquitetura Habblaud', habblaud);
+    writeJson(join(maestriDir, 'manifest.json'), {
+      workspaces: [
+        { id: 'w-cernon', name: 'Cernon', path: 'workspaces/w-cernon/workspace.json' },
+        { id: 'w-hab', name: 'Arquitetura Habblaud', path: 'workspaces/w-hab/workspace.json' },
+      ],
+    });
+  });
+  afterEach(() => tmp.cleanup());
+
+  it('a raiz e as pastas dentro dela são do projeto; o resto não', () => {
+    const m = new MaestriWorkspaces(maestriDir);
+    expect(m.resolve(cernon)?.name).toBe('Cernon');
+    expect(m.resolve(join(cernon, 'src', 'x'))?.name).toBe('Cernon');
+    expect(m.resolve(join(habblaud, 'app'))?.name).toBe('Arquitetura Habblaud');
+    expect(m.resolve(join(tmp.dir, 'projetos', 'cernon-outro'))).toBeUndefined();
+    expect(m.resolve(join(tmp.dir, 'projetos', 'telvan'))).toBeUndefined();
+  });
+
+  it('ignora maiúsculas e o tipo de barra ao comparar pastas', () => {
+    const m = new MaestriWorkspaces(maestriDir);
+    expect(m.resolve(cernon.toUpperCase())?.name).toBe('Cernon');
+    expect(m.resolve(fwd(cernon) + '/')?.name).toBe('Cernon');
+  });
+
+  it('uma worktree git do repositório da raiz é do projeto, mesmo fora dela', () => {
+    const wt = join(tmp.dir, 'worktrees', 'cernon', 'emails');
+    mkdirSync(wt, { recursive: true });
+    writeFileSync(join(wt, '.git'), `gitdir: ${fwd(cernon)}/.git/worktrees/emails\n`);
+    const m = new MaestriWorkspaces(maestriDir);
+    expect(m.resolve(wt)?.name).toBe('Cernon');
+    expect(m.resolve(join(wt, 'src'))?.name).toBe('Cernon');
+  });
+
+  it('uma pasta com repositório próprio, sem relação com a raiz, não é do projeto', () => {
+    const other = join(tmp.dir, 'worktrees', 'outro');
+    mkdirSync(join(other, '.git'), { recursive: true });
+    expect(new MaestriWorkspaces(maestriDir).resolve(other)).toBeUndefined();
+  });
+
+  it('um floor criado pelo Maestri é do workspace dele', () => {
+    const floor = join(tmp.dir, 'floors', 'repo--x');
+    mkdirSync(floor, { recursive: true });
+    writeJson(join(maestriDir, 'floors', 'w-hab', 'f1', 'floor.json'), { workspaceId: 'w-hab', worktreePath: floor });
+    expect(new MaestriWorkspaces(maestriDir).resolve(floor)?.name).toBe('Arquitetura Habblaud');
+  });
+
+  it('byRoot devolve o projeto pela raiz', () => {
+    const m = new MaestriWorkspaces(maestriDir);
+    expect(m.byRoot(cernon)?.name).toBe('Cernon');
+    expect(m.byRoot(join(cernon, 'src'))).toBeUndefined();
+  });
+
+  it('sem a pasta do Maestri, desligado ou com manifest ilegível: nada é agrupado e nada quebra', () => {
+    expect(new MaestriWorkspaces(join(tmp.dir, 'nao-existe')).resolve(cernon)).toBeUndefined();
+    expect(new MaestriWorkspaces(null).resolve(cernon)).toBeUndefined();
+    writeFileSync(join(maestriDir, 'manifest.json'), '{ quebrado');
+    expect(new MaestriWorkspaces(maestriDir).resolve(cernon)).toBeUndefined();
+  });
+
+  it('um workspace ilegível não derruba os outros', () => {
+    writeFileSync(join(maestriDir, 'workspaces', 'w-cernon', 'workspace.json'), 'x');
+    const m = new MaestriWorkspaces(maestriDir);
+    expect(m.resolve(cernon)).toBeUndefined();
+    expect(m.resolve(habblaud)?.name).toBe('Arquitetura Habblaud');
+  });
+
+  it('relê os arquivos depois do intervalo (workspace criado com o escritório aberto)', () => {
+    let t = 0;
+    const m = new MaestriWorkspaces(maestriDir, () => t);
+    const telvan = join(tmp.dir, 'projetos', 'telvan');
+    expect(m.resolve(telvan)).toBeUndefined();
+    writeJson(join(maestriDir, 'workspaces', 'w-tel', 'workspace.json'), { payload: { name: 'Telvan', workingDirectory: telvan } });
+    writeJson(join(maestriDir, 'manifest.json'), { workspaces: [{ id: 'w-tel', name: 'Telvan', path: 'workspaces/w-tel/workspace.json' }] });
+    expect(m.resolve(telvan)).toBeUndefined(); // ainda dentro do intervalo
+    t += 6_000;
+    expect(m.resolve(telvan)?.name).toBe('Telvan');
+  });
+
+  describe('no escritório', () => {
+    let clock = 1_000_000;
+    const make = (names = new NameStore(null)) => {
+      const office = new Office({
+        names,
+        maestri: new MaestriWorkspaces(maestriDir),
+        version: 't',
+        startedAt: clock,
+        accounts: () => [],
+        sources: () => [],
+        accountName: () => undefined,
+        now: () => clock,
+      });
+      return { office, names };
+    };
+    const arrive = (office: Office, id: string, sessionId: string, cwd: string) =>
+      office.addMain({ id, account: 'acc', sessionId, cwd, role: 'Agente principal', startedAt: clock, status: 'working' });
+
+    it('o Maestro e os ajudantes de worktrees diferentes ficam na mesma sala, com o nome do workspace', () => {
+      const wt = join(tmp.dir, 'worktrees', 'cernon', 'emails');
+      mkdirSync(wt, { recursive: true });
+      writeFileSync(join(wt, '.git'), `gitdir: ${fwd(cernon)}/.git/worktrees/emails\n`);
+      const { office } = make();
+      arrive(office, 'a:maestro', 's-maestro', cernon);
+      arrive(office, 'a:zoe', 's-zoe', wt);
+      arrive(office, 'a:solto', 's-solto', join(tmp.dir, 'projetos', 'telvan'));
+      const maestro = office.get('a:maestro')!;
+      expect(office.get('a:zoe')!.roomId).toBe(maestro.roomId);
+      expect(office.get('a:solto')!.roomId).not.toBe(maestro.roomId);
+      expect(office.roomName(maestro.roomId)).toBe('Cernon');
+    });
+
+    it('o chefe tem a posição 0 e os ajudantes entram na ordem de chegada, sem repetir nome', () => {
+      const { office, names } = make();
+      arrive(office, 'a:h1', 's-h1', join(cernon, 'x')); // ajudante chegando antes do chefe
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      arrive(office, 'a:h2', 's-h2', join(cernon, 'y'));
+      const room = office.get('a:chefe')!.roomId;
+      expect(office.get('a:chefe')!.name).toBe(names.rosterPerson(room, 0)!.name);
+      expect(office.get('a:h1')!.name).toBe(names.rosterPerson(room, 1)!.name);
+      expect(office.get('a:h2')!.name).toBe(names.rosterPerson(room, 2)!.name);
+      expect(new Set(['a:chefe', 'a:h1', 'a:h2'].map((id) => office.get(id)!.name)).size).toBe(3);
+    });
+
+    it('quando um ajudante sai, o próximo ocupa a primeira posição livre (o nome se repete)', () => {
+      const { office } = make();
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      arrive(office, 'a:h1', 's-h1', join(cernon, 'x'));
+      arrive(office, 'a:h2', 's-h2', join(cernon, 'y'));
+      const first = office.get('a:h1')!.name;
+      office.closeMain('a:h1');
+      clock += 60_000;
+      office.tick();
+      arrive(office, 'a:h3', 's-h3', join(cernon, 'z'));
+      expect(office.get('a:h3')!.name).toBe(first);
+    });
+
+    it('cada projeto tem os seus nomes: nenhum nome aparece em dois projetos', () => {
+      const { office } = make();
+      arrive(office, 'a:c', 's-c', cernon);
+      arrive(office, 'a:h', 's-h', habblaud);
+      for (let i = 0; i < 4; i++) {
+        arrive(office, `a:c${i}`, `s-c${i}`, join(cernon, `p${i}`));
+        arrive(office, `a:h${i}`, `s-h${i}`, join(habblaud, `p${i}`));
+      }
+      const names = [...office.commit().snapshot.agents.map((a) => a.name)];
+      expect(new Set(names).size).toBe(names.length);
+    });
+
+    it('depois de reiniciar o escritório, cada um volta com o mesmo nome', () => {
+      const file = join(tmp.dir, 'names.json');
+      const first = make(new NameStore(file));
+      arrive(first.office, 'a:chefe', 's-chefe', cernon);
+      arrive(first.office, 'a:h1', 's-h1', join(cernon, 'x'));
+      arrive(first.office, 'a:h2', 's-h2', join(cernon, 'y'));
+      const before = ['a:chefe', 'a:h1', 'a:h2'].map((id) => first.office.get(id)!.name);
+      first.names.flush();
+
+      const names = new NameStore(file);
+      names.load();
+      const second = make(names);
+      // Outros pids e outras sessões, em outra ordem: o chefe continua com a posição 0 e os ajudantes pela chegada.
+      arrive(second.office, 'b:chefe', 's-novo-chefe', cernon);
+      arrive(second.office, 'b:h1', 's-novo-1', join(cernon, 'x'));
+      arrive(second.office, 'b:h2', 's-novo-2', join(cernon, 'y'));
+      expect(['b:chefe', 'b:h1', 'b:h2'].map((id) => second.office.get(id)!.name)).toEqual(before);
+    });
+
+    it('a mesma sessão retomada (ex.: Assumir aqui) com o processo antigo ainda saindo mantém a posição', () => {
+      const { office } = make();
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      arrive(office, 'a:h1', 's-h1', join(cernon, 'x'));
+      arrive(office, 'a:h2', 's-h2', join(cernon, 'y'));
+      const second = office.get('a:h2')!.name;
+      office.closeMain('a:h2');
+      arrive(office, 'a:h1b', 's-h1b', join(cernon, 'novo')); // outra sessão chega: pega a posição 3, a 2 é de s-h2
+      arrive(office, 'a:h2b', 's-h2', join(cernon, 'y')); // s-h2 volta
+      expect(office.get('a:h2b')!.name).toBe(second);
+    });
+
+    it('sem projeto do Maestri a sala continua sendo a pasta e o nome vem do sorteio', () => {
+      const { office, names } = make();
+      arrive(office, 'a:solto', 's-solto', join(tmp.dir, 'projetos', 'telvan'));
+      expect(office.get('a:solto')!.roomId).toBe(join(tmp.dir, 'projetos', 'telvan'));
+      expect(names.reservedNames().size).toBe(0);
+    });
+  });
+});

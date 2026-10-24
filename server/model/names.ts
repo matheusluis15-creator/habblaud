@@ -3,7 +3,7 @@
 // com a sessão dona dele, para que um reinício não o entregue a outra sessão aberta.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { parseAppearanceParts, parseCharacterName, parseSeed, type AppearanceParts } from '../../shared/appearance';
+import { nameKey, parseAppearanceParts, parseCharacterName, parseSeed, type AppearanceParts } from '../../shared/appearance';
 import { pickName, type PersonName } from '../../shared/names';
 import { errMsg, log } from '../log';
 import { tr } from '../../shared/i18n';
@@ -29,10 +29,33 @@ export interface StoredCharacter {
 
 const MAX_OWNER_LENGTH = 200;
 
+/**
+ * Nomes fixos de um projeto do Maestri (chave: sala). A posição 0 é do chefe (o Maestro); as seguintes, dos
+ * ajudantes, na ordem em que foram precisando. Uma vez dado, o nome fica naquela posição para sempre.
+ */
+interface StoredRoster {
+  people: PersonName[];
+  at: number;
+}
+
 interface NamesFile {
   version: 1;
   names: Record<string, StoredName>;
   rooms?: Record<string, StoredCharacter>;
+  rosters?: Record<string, StoredRoster>;
+}
+
+function parseRoster(raw: unknown): StoredRoster | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const v = raw as { people?: unknown; at?: unknown };
+  if (!Array.isArray(v.people)) return null;
+  const people: PersonName[] = [];
+  for (const p of v.people) {
+    const q = (p ?? {}) as Record<string, unknown>;
+    if (typeof q.name !== 'string' || !q.name || (q.look !== 'f' && q.look !== 'm')) return null;
+    people.push({ name: q.name, look: q.look });
+  }
+  return { people, at: typeof v.at === 'number' ? v.at : 0 };
 }
 
 /** Entrada de `rooms` lida do arquivo, ou null se algo estiver fora do formato. */
@@ -54,12 +77,29 @@ function copyCharacter(c: StoredCharacter): StoredCharacter {
   return c.parts ? { ...c, parts: { ...c.parts } } : { ...c };
 }
 
+/**
+ * Nomes em uso, comparados sem diferenciar caixa nem forma Unicode: pickName e NameStore.assign só chamam `has`, então
+ * "Ana" (guardado ou do pool) conta como ocupado quando "ana" foi escolhido para uma sala.
+ */
+export class NameSet extends Set<string> {
+  private folded = new Set<string>();
+  override add(name: string): this {
+    // O construtor de Set chama add antes dos campos existirem: só use `new NameSet()` sem argumentos.
+    this.folded?.add(nameKey(name));
+    return super.add(name);
+  }
+  override has(name: string): boolean {
+    return this.folded.has(nameKey(name));
+  }
+}
+
 const MAX_ENTRIES = 4000;
 const MAX_AGE_MS = 60 * 24 * 3_600_000;
 
 export class NameStore {
   private names = new Map<string, StoredName>();
   private rooms = new Map<string, StoredCharacter>();
+  private rosters = new Map<string, StoredRoster>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly now: () => number;
 
@@ -84,6 +124,11 @@ export class NameStore {
       for (const [roomId, v] of Object.entries(rooms)) {
         const c = parseStoredCharacter(v);
         if (c) this.rooms.set(roomId, c);
+      }
+      const rosters = j.rosters && typeof j.rosters === 'object' && !Array.isArray(j.rosters) ? j.rosters : {};
+      for (const [roomId, v] of Object.entries(rosters)) {
+        const r = parseRoster(v);
+        if (r) this.rosters.set(roomId, r);
       }
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') log.warn(tr('names.json ilegível ({0}); começando do zero.', [errMsg(err)]));
@@ -139,11 +184,48 @@ export class NameStore {
     if (this.rooms.delete(roomId)) this.scheduleFlush();
   }
 
-  /** Nomes escolhidos para as salas (nome -> sala), sem a `exceptRoom`. */
+  /** Nomes reservados às salas (nome -> sala), sem a `exceptRoom`: o personagem escolhido e os nomes fixos do projeto. */
   reservedNames(exceptRoom?: string): Map<string, string> {
     const out = new Map<string, string>();
     for (const [roomId, c] of this.rooms) if (roomId !== exceptRoom) out.set(c.name, roomId);
+    for (const [roomId, r] of this.rosters) if (roomId !== exceptRoom) for (const p of r.people) out.set(p.name, roomId);
     return out;
+  }
+
+  // ---------------------------------------------------------------- nomes fixos de cada projeto do Maestri
+
+  /** Quem ocupa a posição `slot` do projeto, se já foi dada. */
+  rosterPerson(roomId: string, slot: number): PersonName | undefined {
+    const p = this.rosters.get(roomId)?.people[slot];
+    return p ? { ...p } : undefined;
+  }
+
+  /** Posição de `name` no projeto (-1 se não é dele). */
+  rosterSlot(roomId: string, name: string): number {
+    const people = this.rosters.get(roomId)?.people ?? [];
+    return people.findIndex((p) => nameKey(p.name) === nameKey(name));
+  }
+
+  /**
+   * Nome da posição `slot` do projeto. Se ainda não existe, sorteia (de modo determinístico) um nome que nenhum
+   * outro projeto, personagem de sala ou agente em `taken` use, e grava para sempre.
+   */
+  rosterSlotName(roomId: string, slot: number, taken: ReadonlySet<string>): PersonName {
+    let r = this.rosters.get(roomId);
+    if (!r) {
+      r = { people: [], at: this.now() };
+      this.rosters.set(roomId, r);
+    }
+    r.at = this.now();
+    while (r.people.length <= slot) {
+      const avoid = new NameSet();
+      for (const n of taken) avoid.add(n);
+      for (const n of this.reservedNames(roomId).keys()) avoid.add(n);
+      for (const p of r.people) avoid.add(p.name);
+      r.people.push(pickName(`${roomId}#${r.people.length}`, avoid));
+    }
+    this.scheduleFlush();
+    return { ...r.people[slot] };
   }
 
   private scheduleFlush(): void {
@@ -167,10 +249,13 @@ export class NameStore {
         .slice(0, MAX_ENTRIES);
     const kept = fresh(this.names);
     const rooms = fresh(this.rooms);
+    const rosters = fresh(this.rosters);
     this.names = new Map(kept);
     this.rooms = new Map(rooms);
+    this.rosters = new Map(rosters);
     const data: NamesFile = { version: 1, names: Object.fromEntries(kept) };
     if (rooms.length) data.rooms = Object.fromEntries(rooms);
+    if (rosters.length) data.rosters = Object.fromEntries(rosters);
     try {
       mkdirSync(dirname(this.file), { recursive: true });
       const tmp = `${this.file}.${process.pid}.tmp`;
