@@ -201,6 +201,7 @@ export function codexUsageNote(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'p
   const age = u ? relativeTime(u.fetchedAt, now) : '';
   if (state === 'noquota')
     return tr('Na última leitura ({0}), a conta estava sem cota nem créditos para usar (ex.: os créditos do workspace acabaram). Não é 0%: o Codex não informou as janelas. Os números voltam com a próxima sessão.', [age]);
+  if (u?.source === 'maestri') return tr('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
   return tr('O Codex só grava o uso enquanto alguma sessão roda: estes números são da última leitura ({0}).', [age]);
 }
 
@@ -375,7 +376,9 @@ export class UsageCards {
       setTitle(
         r.state,
         codex
-          ? tr('Atualizado {0}: o Codex só grava o uso enquanto alguma sessão roda.', [age])
+          ? usage.source === 'maestri'
+            ? tr('Atualizado {0}: medição do Maestri.', [age])
+            : tr('Atualizado {0}: o Codex só grava o uso enquanto alguma sessão roda.', [age])
           : tr('Números de {0}: podem não refletir o uso atual.', [age]),
       );
     }

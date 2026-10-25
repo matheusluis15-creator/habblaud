@@ -50,6 +50,12 @@ describe('cartão de uso de uma conta do Codex', () => {
     expect(codexUsageNote({ usageStatus: 'ok' }, 0)).toBe('');
   });
 
+  it('Codex com números da medição do Maestri: a dica não diz que só renova com sessão rodando', () => {
+    const maestri = codex({ usage: { source: 'maestri', fetchedAt: 10 * MIN, fiveHour: win, sevenDay: win } });
+    expect(sourceLabel(maestri.usage!)).toBe('medição do Maestri');
+    expect(codexUsageNote(maestri, 12 * MIN)).toBe('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
+  });
+
   it('plano conhecido vai embaixo do nome, no lugar do e-mail (Claude com plano em HABBLAUD_ACCOUNTS, Antigravity)', () => {
     expect(usageSubtitle({ email: 'a@b.c', plan: 'Max 5X', configDir: '~/.claude' })).toBe('Plano Max 5X');
     expect(usageSubtitle({ provider: 'antigravity', plan: 'Pro', configDir: '~/.maestri' })).toBe('Plano Pro');

@@ -831,6 +831,7 @@ export const FR: Readonly<Record<string, string>> = {
   "Como ter o uso ao vivo": "Comment avoir l'utilisation en direct",
   "{0}{1}: uso do plano": "{0}{1} : utilisation de l'abonnement",
   "Atualizado {0}: o Codex só grava o uso enquanto alguma sessão roda.": "Mis à jour {0} : Codex n'enregistre l'utilisation que pendant qu'une session tourne.",
+  "Atualizado {0}: medição do Maestri.": "Mis à jour {0} : mesure de Maestri.",
   "Números de {0}: podem não refletir o uso atual.": "Chiffres de {0} : ils peuvent ne pas refléter l'utilisation actuelle.",
   "Como funciona": "Comment ça marche",
   "Saber": "En savoir plus",

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
-import { MaestriUsageSource, parseAntigravityUsage } from './maestri-usage';
+import { MaestriUsageSource, parseMaestriUsage } from './maestri-usage';
 import { AccountsService } from './service';
 
 setQuiet(true);
@@ -28,27 +28,27 @@ const antigravity = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe('parseAntigravityUsage', () => {
+describe('parseMaestriUsage', () => {
   it('lê as janelas de 5 h e da semana do primeiro medidor, com o horário da última medição', () => {
-    const u = parseAntigravityUsage(antigravity(), 1)!;
+    const u = parseMaestriUsage(antigravity(), 1)!;
     expect(u).toMatchObject({ source: 'maestri', fetchedAt: Date.parse('2026-10-25T00:01:48Z') });
     expect(u.fiveHour).toEqual({ utilization: 2.8, resetsAt: Date.parse('2026-10-25T02:14:27Z') });
     expect(u.sevenDay).toEqual({ utilization: 0.8, resetsAt: Date.parse('2026-10-31T21:14:27Z') });
   });
 
   it('o outro grupo de modelos não entra (o 99% dele não aparece)', () => {
-    expect(parseAntigravityUsage(antigravity(), 1)!.fiveHour!.utilization).toBe(2.8);
+    expect(parseMaestriUsage(antigravity(), 1)!.fiveHour!.utilization).toBe(2.8);
   });
 
   it('medição que não está pronta, sem janelas ou sem a data usa o que dá', () => {
-    expect(parseAntigravityUsage(antigravity({ state: 'error' }), 1)).toBeUndefined();
-    expect(parseAntigravityUsage(antigravity({ meters: [] }), 1)).toBeUndefined();
-    expect(parseAntigravityUsage(antigravity({ meters: [{ windows: [{ id: 'x' }] }] }), 1)).toBeUndefined();
-    expect(parseAntigravityUsage(antigravity({ lastSuccessAt: undefined }), 777)!.fetchedAt).toBe(777);
+    expect(parseMaestriUsage(antigravity({ state: 'error' }), 1)).toBeUndefined();
+    expect(parseMaestriUsage(antigravity({ meters: [] }), 1)).toBeUndefined();
+    expect(parseMaestriUsage(antigravity({ meters: [{ windows: [{ id: 'x' }] }] }), 1)).toBeUndefined();
+    expect(parseMaestriUsage(antigravity({ lastSuccessAt: undefined }), 777)!.fetchedAt).toBe(777);
   });
 
   it('percentual fora de 0 a 100 é limitado', () => {
-    const u = parseAntigravityUsage(antigravity({ meters: [{ windows: [{ durationSeconds: 18000, usedPercent: 140 }] }] }), 1)!;
+    const u = parseMaestriUsage(antigravity({ meters: [{ windows: [{ durationSeconds: 18000, usedPercent: 140 }] }] }), 1)!;
     expect(u.fiveHour!.utilization).toBe(100);
   });
 });
@@ -133,5 +133,69 @@ describe('MaestriUsageSource', () => {
     expect(() => source.poll()).not.toThrow();
     expect(list(accounts)).toHaveLength(0);
     rmSync(file);
+  });
+
+  describe('Codex', () => {
+    const codexProv = (over: Record<string, unknown> = {}) => ({
+      enabled: true,
+      id: 'codex',
+      lastSuccessAt: '2026-10-25T00:03:00Z',
+      state: 'ready',
+      plan: 'plus',
+      meters: [
+        {
+          id: 'codex',
+          windows: [
+            { durationSeconds: 18000, id: 'primary', resetsAt: '2026-10-25T00:48:06Z', usedPercent: 100 },
+            { durationSeconds: 604800, id: 'secondary', resetsAt: '2026-10-30T17:46:20Z', usedPercent: 25 },
+          ],
+        },
+      ],
+      ...over,
+    });
+    /** Conta do Codex já registrada pela fonte dele, com a leitura própria (arquivos de sessão). */
+    const withCodex = (ownFetchedAt: number) => {
+      const env = make();
+      const [entry] = env.accounts.setProviderAccounts('codex', [
+        { dir: join(tmp.dir, '.codex'), detected: { id: '.codex', configDir: join(tmp.dir, '.codex'), short: 'X', name: 'Codex', color: '#4aa8e8' } },
+      ]);
+      env.accounts.setUsage(entry.id, { source: 'codex', fetchedAt: ownFetchedAt, fiveHour: { utilization: 91 }, sevenDay: { utilization: 24 } });
+      return env;
+    };
+    const codexCard = (a: AccountsService) => a.list(new Map()).find((x) => x.provider === 'codex')!;
+    const twoHoursAgo = () => clock - 2 * 3_600_000;
+
+    it('a medição do Maestri (mais nova) atualiza o cartão do Codex parado na leitura antiga', () => {
+      write([codexProv()]);
+      const { accounts, source } = withCodex(twoHoursAgo());
+      expect(codexCard(accounts).usage).toMatchObject({ source: 'codex', fiveHour: { utilization: 91 } });
+      source.poll();
+      expect(codexCard(accounts).usage).toMatchObject({ source: 'maestri', fiveHour: { utilization: 100 }, sevenDay: { utilization: 25 } });
+      expect(codexCard(accounts).usageStatus).toBe('ok');
+    });
+
+    it('a leitura própria do Codex, quando é a mais nova, continua valendo', () => {
+      write([codexProv()]);
+      const { accounts, source } = withCodex(clock);
+      source.poll();
+      expect(codexCard(accounts).usage).toMatchObject({ source: 'codex', fiveHour: { utilization: 91 } });
+    });
+
+    it('sem a medição do Codex no Maestri, volta para a leitura própria', () => {
+      write([codexProv()]);
+      const { accounts, source } = withCodex(twoHoursAgo());
+      source.poll();
+      expect(codexCard(accounts).usage!.source).toBe('maestri');
+      write([antigravity()]);
+      source.poll();
+      expect(codexCard(accounts).usage).toMatchObject({ source: 'codex', fiveHour: { utilization: 91 } });
+    });
+
+    it('sem conta do Codex no Habblaud, a medição não cria uma', () => {
+      write([codexProv()]);
+      const { accounts, source } = make();
+      source.poll();
+      expect(accounts.list(new Map()).filter((x) => x.provider === 'codex')).toHaveLength(0);
+    });
   });
 });
