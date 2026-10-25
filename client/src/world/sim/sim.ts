@@ -174,13 +174,15 @@ export class Sim {
     // ---- salas
     let layoutDirty = false;
     const listed = new Set<string>();
+    // salas com alguém (as fixas dos workspaces do Maestri chegam também vazias: nascem de luz apagada)
+    const occupiedRooms = new Set(snap.agents.filter((a) => a.status !== 'offline').map((a) => a.roomId));
     // na ordem de chegada (slot do servidor): na carga inicial as salas ocupam as vagas 0, 1, 2... nessa ordem
     for (const r of [...snap.rooms].sort((a, b) => a.slot - b.slot)) {
       if (this.hiddenRooms.has(r.id)) continue;
       listed.add(r.id);
       const rs = this.rooms.get(r.id);
       if (!rs) {
-        this.createRoom(r, first, now);
+        this.createRoom(r, first, now, occupiedRooms.has(r.id));
         layoutDirty = true;
         continue;
       }
@@ -250,7 +252,8 @@ export class Sim {
     if (this.lastSnapshot) this.applySnapshot(this.lastSnapshot, now);
   }
 
-  private createRoom(r: RoomInfo, first: boolean, now: number): RoomState {
+  /** `occupied`: tem agente. A sala fixa do Maestri (`pinned`) sem agente nasce de luz apagada; as demais, como antes. */
+  private createRoom(r: RoomInfo, first: boolean, now: number, occupied = true): RoomState {
     let theme = FALLBACK_THEME;
     try {
       theme = this.art.roomTheme(r.seed) ?? FALLBACK_THEME;
@@ -260,7 +263,7 @@ export class Sim {
     // a primeira vaga livre do prédio (o slot do servidor só dá a ordem de chegada)
     const slot = this.freeSlot();
     const layout = layoutProjectRoom({ id: r.id, slot, seed: r.seed }, theme);
-    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first, slot);
+    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first && (occupied || !r.pinned), slot);
     this.rooms.set(r.id, rs);
     return rs;
   }

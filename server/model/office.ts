@@ -188,7 +188,8 @@ const byStart = (a: ShellJob, b: ShellJob) => a.startedAt - b.startedAt || a.id.
 
 export class Office {
   private agents = new Map<string, AgentRecord>();
-  private rooms = new Map<string, { path: string; createdAt: number }>();
+  /** `pinned`: sala de um workspace do Maestri, que fica mesmo sem agente (ver syncPinnedRooms). */
+  private rooms = new Map<string, { path: string; createdAt: number; pinned?: boolean }>();
   private slots = new SlotAllocator(SLOT_COOLDOWN_MS);
   private roomNames = new Map<string, string>();
   private feed: FeedItem[] = [];
@@ -212,6 +213,7 @@ export class Office {
 
   constructor(private readonly deps: OfficeDeps) {
     this.now = deps.now ?? Date.now;
+    this.syncPinnedRooms();
   }
 
   /** Avisado (síncrono) sempre que algo muda; o hub decide quando fazer commit(). */
@@ -904,6 +906,7 @@ export class Office {
   /** Avança o demo e remove quem já cumpriu o período de graça. Chamar a cada ~250 ms. */
   tick(): void {
     const now = this.now();
+    this.syncPinnedRooms();
     if (this.demo) {
       const r = this.demo.tick(now);
       if (r.changed) {
@@ -926,7 +929,37 @@ export class Office {
     if (this.effects.prune(now)) this.markDirty();
     if (removed) {
       const occupied = new Set([...this.agents.values()].map((r) => r.info.roomId));
-      for (const id of [...this.rooms.keys()]) if (!occupied.has(id)) this.rooms.delete(id);
+      for (const [id, room] of [...this.rooms]) if (!occupied.has(id) && !room.pinned) this.rooms.delete(id);
+      this.recomputeRoomNames();
+      this.markDirty();
+    }
+  }
+
+  /**
+   * Cada workspace do Maestri tem a sua sala, com ou sem agente: vazia, o cliente a mostra de luz apagada, e acende
+   * quando alguém chega. Só salas dos workspaces; as demais continuam existindo só enquanto há agente. A projeção do
+   * World só cria andar a partir de salas com agentes, então as vazias não saem daqui.
+   */
+  private syncPinnedRooms(): void {
+    const want = new Set((this.deps.maestri?.list() ?? []).map((p) => normalizeCwd(p.root)));
+    let changed = false;
+    for (const id of want) {
+      const cur = this.rooms.get(id);
+      if (!cur) {
+        this.rooms.set(id, { path: id, createdAt: this.now(), pinned: true });
+        changed = true;
+      } else cur.pinned = true;
+    }
+    const occupied = new Set([...this.agents.values()].map((r) => r.info.roomId));
+    for (const [id, room] of [...this.rooms]) {
+      if (!room.pinned || want.has(id)) continue;
+      room.pinned = false; // o workspace saiu do Maestri: a sala volta a valer só com agente
+      if (!occupied.has(id)) {
+        this.rooms.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
       this.recomputeRoomNames();
       this.markDirty();
     }
@@ -960,6 +993,7 @@ export class Office {
         slot: this.slots.slotOf(id) ?? 0,
         seed: hash32(id),
         createdAt: r.createdAt,
+        ...('pinned' in r && r.pinned ? { pinned: true as const } : {}),
       }))
       .sort((a, b) => a.slot - b.slot);
     // festa/alarme (eventos do GitHub): das salas reais ou do demo

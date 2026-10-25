@@ -64,6 +64,12 @@ export class MaestriWorkspaces {
     return main ? this.inside(pathKey(main)) : undefined;
   }
 
+  /** Todos os projetos (workspaces) do Maestri: cada um ganha uma sala fixa no escritório. */
+  list(): readonly MaestriProject[] {
+    this.refresh();
+    return this.projects;
+  }
+
   /** O projeto cuja raiz é `path` (para o nome padrão da sala). */
   byRoot(path: string): MaestriProject | undefined {
     this.refresh();

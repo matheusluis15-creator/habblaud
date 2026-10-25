@@ -230,7 +230,56 @@ describe('Maestri: projetos', () => {
       const snap = office.commit().snapshot;
       expect(office.get('a:sonda')).toBeUndefined();
       expect(snap.agents.map((a) => a.id)).toEqual(['a:real']);
-      expect(snap.rooms).toHaveLength(1);
+      // Só as salas fixas dos dois workspaces: a pasta descartável não ganha sala.
+      expect(snap.rooms.map((r) => r.name).sort()).toEqual(['Arquitetura Habblaud', 'Cernon']);
+    });
+
+    it('cada workspace do Maestri tem sala fixa, mesmo sem nenhum agente', () => {
+      const { office } = make();
+      const snap = office.commit().snapshot;
+      expect(snap.agents).toHaveLength(0);
+      expect(snap.rooms.every((r) => r.pinned === true)).toBe(true);
+      expect(snap.rooms.map((r) => ({ name: r.name, path: r.path })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+        { name: 'Arquitetura Habblaud', path: habblaud },
+        { name: 'Cernon', path: cernon },
+      ]);
+    });
+
+    it('a sala fixa continua quando o último agente sai; sala de fora do Maestri some', () => {
+      const { office } = make();
+      const solta = join(tmp.dir, 'projetos', 'telvan');
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      arrive(office, 'a:solto', 's-solto', solta);
+      const comSolta = office.commit().snapshot.rooms;
+      expect(comSolta.map((r) => r.name).sort()).toEqual(['Arquitetura Habblaud', 'Cernon', 'telvan']);
+      expect(comSolta.find((r) => r.name === 'telvan')!.pinned).toBeUndefined(); // só as dos workspaces são fixas
+      office.closeMain('a:chefe');
+      office.closeMain('a:solto');
+      clock += 60_000;
+      office.tick();
+      expect(office.commit().snapshot.rooms.map((r) => r.name).sort()).toEqual(['Arquitetura Habblaud', 'Cernon']);
+    });
+
+    it('a sala fixa não repete o aviso "Nova sala" quando o agente chega, e o agente senta nela', () => {
+      const { office } = make();
+      office.commit();
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      const r = office.commit();
+      expect(r.notices.map((n) => n.text).filter((t) => t.includes('Nova sala'))).toEqual([]);
+      expect(office.get('a:chefe')!.roomId).toBe(r.snapshot.rooms.find((x) => x.name === 'Cernon')!.id);
+    });
+
+    it('workspace novo no Maestri ganha sala; o que sai some quando vazio', () => {
+      let t = 0;
+      const maestri = new MaestriWorkspaces(maestriDir, () => t);
+      const office = new Office({ names: new NameStore(null), maestri, version: 't', startedAt: clock, accounts: () => [], sources: () => [], accountName: () => undefined, now: () => clock });
+      expect(office.commit().snapshot.rooms).toHaveLength(2);
+      const telvan = join(tmp.dir, 'projetos', 'telvan');
+      writeJson(join(maestriDir, 'workspaces', 'w-tel', 'workspace.json'), { payload: { name: 'Telvan', workingDirectory: telvan } });
+      writeJson(join(maestriDir, 'manifest.json'), { workspaces: [{ id: 'w-tel', name: 'Telvan', path: 'workspaces/w-tel/workspace.json' }] });
+      t += 6_000;
+      office.tick();
+      expect(office.commit().snapshot.rooms.map((r) => r.name)).toEqual(['Telvan']);
     });
   });
 

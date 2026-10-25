@@ -205,6 +205,8 @@ export interface RoomInfo {
   /** Semente para cores/decoração determinísticas. */
   seed: number;
   createdAt: number;
+  /** Sala fixa de um workspace do Maestri: existe mesmo sem agente (vazia, o cliente a mostra de luz apagada). */
+  pinned?: true;
   /** Efeito visual temporário na sala (eventos do GitHub detectados nos transcripts; ver shared/github.ts). */
   effect?: RoomEffect;
 }

@@ -5836,6 +5836,20 @@ button.ui-term__think:hover,
   }
 }
 
+/* ------------------------------------------------------------------ servidor fora do ar (ui/overlays.ts ConnectionBanner) */
+
+/* Sem conexão há alguns segundos: o último estado conhecido fica com as luzes apagadas até o servidor voltar. */
+#world {
+  transition: filter 1.2s ease;
+}
+html.is-offline #world {
+  filter: brightness(0.32) saturate(0.5);
+}
+/* O timelapse tem filtro próprio e não precisa do escurecimento. */
+html.is-offline.is-replay #world {
+  filter: sepia(0.3) saturate(0.9) contrast(1.03);
+}
+
 /* ------------------------------------------------------------------ timelapse (ui/timelapse.ts) */
 
 /* Escritório reproduzido: leve tom sépia e vinheta, para não confundir com o ao vivo (o selo diz a hora). */

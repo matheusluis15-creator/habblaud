@@ -158,6 +158,7 @@ export class ConnectionBanner implements UiComponent {
       if (this.timer) clearTimeout(this.timer);
       this.timer = null;
       setHidden(this.el, true);
+      document.documentElement.classList.remove('is-offline');
       return;
     }
     this.since ??= Date.now();
@@ -179,6 +180,8 @@ export class ConnectionBanner implements UiComponent {
     const secs = next === null ? 0 : Math.max(1, Math.ceil((next - Date.now()) / 1000));
     setText(this.retry, next === null ? tr(' Tentando reconectar…') : tr(' Nova tentativa em {0} s.', [secs]));
     setHidden(this.el, false);
+    // Servidor fora do ar com um último estado na tela: o prédio fica de luz apagada até a conexão voltar (styles.css).
+    document.documentElement.classList.toggle('is-offline', !!store.snapshot);
     // Atualiza a contagem regressiva a cada segundo enquanto o aviso estiver aberto.
     this.timer ??= setTimeout(() => {
       this.timer = null;

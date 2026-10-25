@@ -107,6 +107,39 @@ describe('simulação do escritório', () => {
     expect(r.lightOn).toBe(true);
   });
 
+  it('sala fixa do Maestri (pinned): vazia nasce de luz apagada; quem chega acende; ao sair, apaga e a sala fica', () => {
+    const sim = newSim();
+    const clock = { now: T0 };
+    const rooms = [{ ...room('/a', 0), pinned: true as const }, { ...room('/b', 1), pinned: true as const }];
+    sim.applySnapshot(snap(rooms, [agent('ana', '/a', 'working')]), clock.now);
+    run(sim, clock, 0.5);
+    const b = sim.rooms.get('/b')!;
+    expect(sim.rooms.get('/a')!.lightOn).toBe(true); // tem agente
+    expect(b.phase).toBe('ready');
+    expect(b.lightOn).toBe(false); // fixa e vazia: luz apagada
+    // um agente chega na sala escura: acende a luz e senta
+    sim.applySnapshot(snap(rooms, [agent('ana', '/a', 'working'), agent('caio', '/b', 'working')], 2), clock.now);
+    const caio = sim.chars.get('caio')!;
+    run(sim, clock, 60, () => b.lightOn && caio.atSpot === caio.homeSpot && !caio.step && !caio.queue.length);
+    expect(b.lightOn).toBe(true);
+    // ele sai: o último a sair apaga a luz, e a sala continua (o servidor a mantém)
+    sim.applySnapshot(snap(rooms, [agent('ana', '/a', 'working'), agent('caio', '/b', 'offline')], 3), clock.now);
+    run(sim, clock, 90, () => !sim.chars.has('caio') && !b.lightOn);
+    expect(sim.chars.has('caio')).toBe(false);
+    expect(b.lightOn).toBe(false);
+    run(sim, clock, 30);
+    expect(sim.rooms.has('/b')).toBe(true);
+    expect(b.phase).toBe('ready');
+  });
+
+  it('sala vazia que NÃO é fixa (ex.: prédio visitado com agentes escondidos) segue nascendo acesa', () => {
+    const sim = newSim();
+    const clock = { now: T0 };
+    sim.applySnapshot(snap([room('/v', 0)], []), clock.now);
+    run(sim, clock, 0.5);
+    expect(sim.rooms.get('/v')!.lightOn).toBe(true);
+  });
+
   it('chegada: sala nova é construída apagada, o primeiro acende a luz e senta', () => {
     const sim = newSim();
     const clock = { now: T0 };

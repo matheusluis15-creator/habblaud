@@ -28,6 +28,13 @@ do meio (0.**3**.0).
   já fazia). Para o Claude e o Antigravity, informe em `HABBLAUD_ACCOUNTS`, por exemplo
   `[{"id":".claude","name":"Claude","plan":"Max 5x"},{"provider":"antigravity","name":"Antigravity","plan":"Pro"}]`.
 
+- **Sala fixa para cada workspace do Maestri, de luz apagada quando vazia.** Cada workspace do Maestri ganha a sua
+  sala no escritório, com ou sem agente: sem ninguém, ela fica de luz apagada; quem chega acende, e o último a sair
+  apaga (a sala não some mais). Só as salas dos workspaces são fixas; as demais continuam existindo só enquanto há
+  agente, e as fixas vazias não entram no que vai ao Habblaud World (os andares dele saem só de salas com agentes).
+- **Servidor fora do ar: o prédio fica de luz apagada.** Depois de alguns segundos sem conexão, o último estado
+  conhecido escurece (junto com o aviso que já existia) e volta ao normal sozinho quando o servidor volta.
+
 ### Corrigido
 
 - **A sala fantasma `maestri-usage-…` não aparece mais.** O Maestri roda a CLI numa pasta descartável em `%TEMP%`
