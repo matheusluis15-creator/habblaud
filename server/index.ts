@@ -6,6 +6,7 @@ import http from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { codexDirsRefused, isDefaultDir } from './accounts/detect';
+import { MaestriUsageSource } from './accounts/maestri-usage';
 import { AccountsService } from './accounts/service';
 import { isTruthy, loadConfig, messagesOffReason, terminalOffReason, worldSocketUrl } from './config';
 import { createApiHandler, sendJson } from './http/app';
@@ -117,7 +118,10 @@ const accounts = new AccountsService({
 });
 // Salas por projeto do Maestri (~/.maestri; HABBLAUD_MAESTRI_DIR troca a pasta, HABBLAUD_MAESTRI=0 desliga).
 const maestriFlag = process.env.HABBLAUD_MAESTRI?.trim();
-const maestri = new MaestriWorkspaces(maestriFlag && !isTruthy(maestriFlag) ? null : process.env.HABBLAUD_MAESTRI_DIR?.trim() || join(homedir(), '.maestri'));
+const maestriDir = maestriFlag && !isTruthy(maestriFlag) ? null : process.env.HABBLAUD_MAESTRI_DIR?.trim() || join(homedir(), '.maestri');
+const maestri = new MaestriWorkspaces(maestriDir);
+// Cartão de cota do Antigravity, a partir da medição do Maestri (accounts/maestri-usage.ts).
+const maestriUsage = maestriDir ? new MaestriUsageSource({ accounts, file: join(maestriDir, 'usage', 'providers', '.status.json') }) : null;
 const office = new Office({
   names,
   roomAlias: (path) => roomAliases.get(path),
@@ -326,6 +330,7 @@ if (config.demo) office.setDemo(true);
 // As fontes síncronas (a do Claude Code) terminam o boot aqui, antes de o hub começar a transmitir.
 void agents.start();
 accounts.start();
+maestriUsage?.start();
 hub.start();
 if (timeline) {
   timeline.start();
@@ -554,6 +559,7 @@ function shutdown(signal: string): void {
   stats.stop();
   agents.stop();
   accounts.stop();
+  maestriUsage?.stop();
   hub.stop();
   terminals?.stop();
   timeline?.stop();

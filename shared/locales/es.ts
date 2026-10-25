@@ -254,6 +254,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Execução": "Ejecución",
   "Estatísticas": "Estadísticas",
   "plano {0}": "plan {0}",
+  "Plano {0}": "Plan {0}",
   "{0}\nClique para ver a sala": "{0}\nHaz clic para ver la sala",
   "Desde {0}": "Desde {0}",
   "ao Codex{0}": "Codex{0}",
@@ -1798,6 +1799,11 @@ export const ES: Readonly<Record<string, string>> = {
   // server/model/room-aliases.ts
   "rooms.json ilegível ({0}); sem nomes de sala personalizados.": "rooms.json ilegible ({0}); sin nombres de sala personalizados.",
   "Não consegui ler os workspaces do Maestri em {0} ({1}); as salas ficam por pasta.": "No pude leer los workspaces de Maestri en {0} ({1}); las salas quedan por carpeta.",
+  "medição do Maestri": "medición de Maestri",
+  "sem dados: abra o Maestri": "sin datos: abre Maestri",
+  "Sem números: abra o Maestri, que mede a cota do Antigravity; o Habblaud lê o resultado.": "Sin números: abre Maestri, que mide la cuota de Antigravity; Habblaud lee el resultado.",
+  "Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.": "Los números vienen de la medición de Maestri, que se renueva cada ~10 min con Maestri abierto.",
+  "Não consegui ler o uso do Antigravity em {0} ({1}); o cartão fica sem números.": "No pude leer el uso de Antigravity en {0} ({1}); la tarjeta queda sin números.",
   "Não consegui gravar {0}: {1}": "No pude guardar {0}: {1}",
 
   // server/permissions/codex.ts

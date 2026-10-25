@@ -20,6 +20,14 @@ do meio (0.**3**.0).
   fechar e abrir terminais ou reiniciar o escritório. `HABBLAUD_MAESTRI=0` desliga, `HABBLAUD_MAESTRI_DIR` troca a
   pasta. Quem não é de nenhum workspace continua numa sala por pasta, com o nome sorteado.
 
+- **Cartão de cota do Antigravity.** Com o Maestri instalado, o Habblaud lê a medição de cota que o próprio Maestri
+  já faz (`~/.maestri/usage/providers/.status.json`, só leitura, sem credenciais e sem rodar a CLI do Antigravity) e
+  mostra um terceiro cartão ao lado do Claude e do Codex, com a sessão de 5 h e a semana (do grupo "Gemini Models").
+  Os números se renovam a cada ~10 min com o Maestri aberto; fechado, o cartão fica "desatualizado".
+- **Nome e plano nos cartões.** O plano, quando conhecido, aparece embaixo do nome no lugar do e-mail (como o Codex
+  já fazia). Para o Claude e o Antigravity, informe em `HABBLAUD_ACCOUNTS`, por exemplo
+  `[{"id":".claude","name":"Claude","plan":"Max 5x"},{"provider":"antigravity","name":"Antigravity","plan":"Pro"}]`.
+
 ### Corrigido
 
 - **A sala fantasma `maestri-usage-…` não aparece mais.** O Maestri roda a CLI numa pasta descartável em `%TEMP%`

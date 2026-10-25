@@ -41,12 +41,22 @@ describe('cartão de uso de uma conta do Codex', () => {
   it('sem números: não há o que instalar; embaixo do nome, o plano (sem e-mail)', () => {
     expect(usageMessage(codex())).toEqual(['sem dados ainda', 'sem dados']);
     expect(codexUsageNote(codex(), 0)).toBe('Não precisa instalar nada: os números chegam com a próxima sessão do Codex.');
-    expect(usageSubtitle(codex())).toBe('plano Team');
+    expect(usageSubtitle(codex())).toBe('Plano Team');
     expect(usageSubtitle(codex({ plan: undefined }))).toBe('Codex');
     // Claude Code: como antes.
     expect(usageMessage({ usageStatus: 'disabled' })).toEqual(['sem dados de uso', 'sem dados']);
     expect(usageSubtitle({ email: 'a@b.c', configDir: '~/.claude' })).toBe('a@b.c');
     expect(usageSubtitle({ configDir: '~/.claude' })).toBe('~/.claude');
     expect(codexUsageNote({ usageStatus: 'ok' }, 0)).toBe('');
+  });
+
+  it('plano conhecido vai embaixo do nome, no lugar do e-mail (Claude com plano em HABBLAUD_ACCOUNTS, Antigravity)', () => {
+    expect(usageSubtitle({ email: 'a@b.c', plan: 'Max 5X', configDir: '~/.claude' })).toBe('Plano Max 5X');
+    expect(usageSubtitle({ provider: 'antigravity', plan: 'Pro', configDir: '~/.maestri' })).toBe('Plano Pro');
+    expect(usageSubtitle({ provider: 'antigravity', configDir: '~/.maestri' })).toBe('~/.maestri');
+  });
+
+  it('Antigravity sem números pede para abrir o Maestri (não o passo a passo do Claude Code)', () => {
+    expect(usageMessage({ provider: 'antigravity', usageStatus: 'disabled' })).toEqual(['sem dados: abra o Maestri', 'sem dados']);
   });
 });
