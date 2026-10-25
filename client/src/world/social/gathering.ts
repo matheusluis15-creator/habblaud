@@ -32,7 +32,7 @@ export const KINDS: Readonly<Record<GatherKind, KindInfo>> = {
   videogame: { label: tr('Jogando videogame'), emoji: '🎮', min: 2, max: 5, match: true },
   arcade: { label: tr('Duelo no fliperama'), emoji: '👾', min: 2, max: 2, match: true },
   pingpong: { label: tr('Jogando pingue-pongue'), emoji: '🏓', min: 2, max: 4, match: true },
-  kitchen: { label: tr('Papo na copa'), emoji: '☕', min: 2, max: 4 },
+  kitchen: { label: tr('Papo na cozinha'), emoji: '☕', min: 2, max: 4 },
   talk: { label: tr('Conversando'), emoji: '💬', min: 2, max: 2 },
   rps: { label: tr('Jokenpô'), emoji: '✊', min: 2, max: 4, match: true },
   mirror: { label: tr('Se arrumando no espelho'), emoji: '💄', min: 1, max: 2, solo: true },

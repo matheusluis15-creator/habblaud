@@ -136,7 +136,7 @@ export interface SocialEvent {
   agentId: string;
   /** Texto sem o nome do protagonista: "ganhou 🪙10 de Caio no jokenpô". */
   text: string;
-  /** Onde aconteceu ("Lounge", "Copa"...). */
+  /** Onde aconteceu ("Sala de Jogos", "Cozinha"...). */
   place: string;
 }
 

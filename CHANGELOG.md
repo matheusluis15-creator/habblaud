@@ -28,6 +28,9 @@ do meio (0.**3**.0).
   já fazia). Para o Claude e o Antigravity, informe em `HABBLAUD_ACCOUNTS`, por exemplo
   `[{"id":".claude","name":"Claude","plan":"Max 5x"},{"provider":"antigravity","name":"Antigravity","plan":"Pro"}]`.
 
+- **A Copa agora é "Cozinha" e o Lounge é "Sala de Jogos".** Vale para os nomes dos cômodos no mapa, para o lugar
+  citado nos eventos sociais (a roda "Papo na cozinha") e para os textos da ajuda e das configurações de som, nos
+  quatro idiomas.
 - **O chefe de cada projeto é sempre homem.** O primeiro nome da lista de cada projeto (o do Maestro) agora sai só da
   lista masculina; os ajudantes continuam no sorteio de homem ou mulher. Uma lista gravada antes com chefe mulher tem o
   chefe trocado por um homem na próxima chegada dele (e fica gravado).
