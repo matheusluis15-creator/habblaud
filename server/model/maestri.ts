@@ -13,6 +13,16 @@ export interface MaestriProject {
   name: string;
 }
 
+const PROBE_DIR = /^maestri-usage-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Pasta descartável em que o Maestri roda a CLI só para medir a cota (`maestri-usage-<GUID>`, em %TEMP%). A sessão
+ * dura segundos e não é trabalho de ninguém: não vira agente nem sala no escritório.
+ */
+export function isMaestriProbeDir(cwd: string): boolean {
+  return PROBE_DIR.test(pathKey(cwd).split('/').pop() ?? '');
+}
+
 const RELOAD_MS = 5_000;
 /** Quantos níveis acima da pasta do agente se procura o `.git` de uma worktree. */
 const GIT_LOOKUP_DEPTH = 12;

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
-import { MaestriWorkspaces } from './maestri';
+import { isMaestriProbeDir, MaestriWorkspaces } from './maestri';
 import { NameStore } from './names';
 import { Office } from './office';
 
@@ -217,5 +217,30 @@ describe('Maestri: projetos', () => {
       expect(office.get('a:solto')!.roomId).toBe(join(tmp.dir, 'projetos', 'telvan'));
       expect(names.reservedNames().size).toBe(0);
     });
+
+    it('a pasta descartável de medir a cota do Maestri não vira agente nem sala', () => {
+      const { office } = make();
+      const probe = join(tmp.dir, 'maestri-usage-A6F099C2-1337-4ABC-9DEF-0123456789AB');
+      arrive(office, 'a:real', 's-real', cernon);
+      arrive(office, 'a:sonda', 's-sonda', probe);
+      // O resto do ciclo da sessão fantasma não pode quebrar nem aparecer.
+      office.setStatus('a:sonda', 'idle');
+      office.closeMain('a:sonda');
+      office.switchSession('a:sonda', 's-outra');
+      const snap = office.commit().snapshot;
+      expect(office.get('a:sonda')).toBeUndefined();
+      expect(snap.agents.map((a) => a.id)).toEqual(['a:real']);
+      expect(snap.rooms).toHaveLength(1);
+    });
+  });
+
+  it('isMaestriProbeDir reconhece só o formato exato maestri-usage-<GUID>', () => {
+    const guid = 'A6F099C2-1337-4ABC-9DEF-0123456789AB';
+    expect(isMaestriProbeDir(`C:\\Users\\mathe\\AppData\\Local\\Temp\\maestri-usage-${guid}`)).toBe(true);
+    expect(isMaestriProbeDir(`/tmp/maestri-usage-${guid.toLowerCase()}/`)).toBe(true);
+    expect(isMaestriProbeDir('D:\\Projetos\\maestri-usage')).toBe(false);
+    expect(isMaestriProbeDir(`D:\\Projetos\\meu-maestri-usage-${guid}`)).toBe(false);
+    expect(isMaestriProbeDir(`D:\\Projetos\\maestri-usage-${guid}\\sub`)).toBe(false);
+    expect(isMaestriProbeDir('D:\\Projetos\\itracon-system')).toBe(false);
   });
 });

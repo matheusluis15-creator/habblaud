@@ -30,7 +30,7 @@ import { describeGitHubEvent, githubEventKey, RoomEffects, type GitHubEvent } fr
 import { hash32 } from '../../shared/hash';
 import type { PersonName } from '../../shared/names';
 import { applyPermission } from '../permissions/registry';
-import type { MaestriWorkspaces } from './maestri';
+import { isMaestriProbeDir, type MaestriWorkspaces } from './maestri';
 import { NameSet, type NameStore, type StoredCharacter } from './names';
 import { pathKey } from './room-aliases';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
@@ -306,6 +306,7 @@ export class Office {
   // ---------------------------------------------------------------- agentes principais
 
   addMain(p: MainInput): void {
+    if (isMaestriProbeDir(p.cwd)) return;
     const now = this.now();
     const existing = this.agents.get(p.id);
     if (existing) {

@@ -22,6 +22,9 @@ do meio (0.**3**.0).
 
 ### Corrigido
 
+- **A sala fantasma `maestri-usage-…` não aparece mais.** O Maestri roda a CLI numa pasta descartável em `%TEMP%`
+  (`maestri-usage-<GUID>`) só para medir a cota; a sessão de poucos segundos abria uma sala com esse nome e a
+  fechava logo depois. Sessões dessa pasta não viram agente nem sala.
 - **Os nomes da recepção, dos banheiros, da copa e do lounge não somem mais na visão geral.** Eles só apareciam com
   o zoom abaixo de 1,4, e numa tela grande a visão geral enquadra o prédio acima disso. Agora ficam em qualquer zoom.
 
