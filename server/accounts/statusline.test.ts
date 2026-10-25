@@ -1,4 +1,4 @@
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setQuiet } from '../log';
@@ -207,5 +207,93 @@ describe('organização da conta', () => {
     } finally {
       tmp.cleanup();
     }
+  });
+});
+
+describe('arquivo de uso da status line do Antigravity', () => {
+  const agy = (over: Record<string, unknown> = {}) => ({
+    provider: 'antigravity',
+    accountId: 'antigravity',
+    fetchedAt: NOW - 30_000,
+    five_hour: { utilization: 21, resets_at: SEC('2026-10-06T14:00:00Z') },
+    seven_day: { utilization: 8, resets_at: SEC('2026-10-12T00:00:00Z') },
+    ...over,
+  });
+
+  it('o arquivo com "provider": "antigravity" vira origem "antigravity" (sem via de tap nem de mod)', () => {
+    const p = parseStatuslineFile(JSON.stringify(agy()), 'a.json', NOW)!;
+    expect(p.provider).toBe('antigravity');
+    expect(p.usage).toEqual({
+      source: 'antigravity',
+      fetchedAt: NOW - 30_000,
+      fiveHour: { utilization: 21, resetsAt: Date.parse('2026-10-06T14:00:00Z') },
+      sevenDay: { utilization: 8, resetsAt: Date.parse('2026-10-12T00:00:00Z') },
+    });
+  });
+
+  it('resets_at em ISO também vale, e só a janela de 5 h (ou só a da semana) basta', () => {
+    const p = parseStatuslineFile(JSON.stringify(agy({ five_hour: { utilization: 3, resets_at: '2026-10-06T14:00:00Z' }, seven_day: undefined })), 'a.json', NOW)!;
+    expect(p.usage.fiveHour).toEqual({ utilization: 3, resetsAt: Date.parse('2026-10-06T14:00:00Z') });
+    expect(p.usage.sevenDay).toBeUndefined();
+  });
+
+  describe('na conta do Antigravity', () => {
+    let tmp: ReturnType<typeof tempDir>;
+    let usageDir: string;
+    let now: number;
+    beforeEach(() => {
+      tmp = tempDir();
+      usageDir = join(tmp.dir, '.habblaud', 'usage');
+      mkdirSync(join(tmp.dir, '.claude', 'projects'), { recursive: true });
+      mkdirSync(usageDir, { recursive: true });
+      now = NOW;
+    });
+    afterEach(() => tmp.cleanup());
+
+    const service = () => {
+      const svc = new AccountsService({ dirs: [join(tmp.dir, '.claude')], home: tmp.dir, env: {}, onChange: () => {}, usageDir, now: () => now });
+      svc.setProviderAccounts('antigravity', [{ dir: tmp.dir, detected: { id: 'antigravity', configDir: tmp.dir, short: 'G', name: 'Antigravity', color: '#5cc97b' } }]);
+      return svc;
+    };
+    const card = (svc: AccountsService) => svc.list(new Map()).find((a) => a.provider === 'antigravity')!;
+
+    it('o arquivo alimenta a conta do Antigravity e não a do Claude', () => {
+      writeFileSync(join(usageDir, 'antigravity.json'), JSON.stringify(agy()));
+      const svc = service();
+      svc.refreshStatusline();
+      expect(card(svc)).toMatchObject({ usageStatus: 'ok', usage: { source: 'antigravity', fiveHour: { utilization: 21 }, sevenDay: { utilization: 8 } } });
+      expect(svc.list(new Map()).find((a) => !a.provider)!.usageStatus).toBe('disabled');
+    });
+
+    it('vale o arquivo mais recente; envelhece para "desatualizado"; apagado, a origem some', () => {
+      writeFileSync(join(usageDir, 'antigravity.json'), JSON.stringify(agy()));
+      writeFileSync(join(usageDir, 'outro.json'), JSON.stringify(agy({ fetchedAt: NOW - 5_000, five_hour: { utilization: 50 } })));
+      const svc = service();
+      svc.refreshStatusline();
+      expect(card(svc).usage!.fiveHour!.utilization).toBe(50);
+      now = NOW + STALE_AFTER_MS + 60_000;
+      svc.refreshStatusline();
+      expect(card(svc).usageStatus).toBe('stale');
+      rmSync(join(usageDir, 'antigravity.json'));
+      rmSync(join(usageDir, 'outro.json'));
+      svc.refreshStatusline();
+      expect(card(svc).usage).toBeUndefined();
+    });
+
+    it('arquivo do Claude (tap) não vai para a conta do Antigravity', () => {
+      writeFileSync(join(usageDir, '.claude.json'), JSON.stringify(record({ accountId: '.claude', configDir: join(tmp.dir, '.claude') })));
+      const svc = service();
+      svc.refreshStatusline();
+      expect(card(svc).usage).toBeUndefined();
+      expect(svc.list(new Map()).find((a) => !a.provider)!.usage?.source).toBe('statusline');
+    });
+
+    it('a medição do Maestri e a status line convivem: vale a mais recente', () => {
+      const svc = service();
+      svc.setUsage('antigravity', { source: 'maestri', fetchedAt: NOW - 10 * 60_000, fiveHour: { utilization: 99 } });
+      writeFileSync(join(usageDir, 'antigravity.json'), JSON.stringify(agy({ fetchedAt: NOW - 1_000 })));
+      svc.refreshStatusline();
+      expect(card(svc).usage).toMatchObject({ source: 'antigravity', fiveHour: { utilization: 21 } });
+    });
   });
 });

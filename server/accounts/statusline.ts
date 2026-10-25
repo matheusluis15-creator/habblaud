@@ -20,6 +20,8 @@ export interface StatuslineUsage {
   file: string;
   accountId?: string;
   configDir?: string;
+  /** Ferramenta que gravou (`"provider"` do arquivo); ausente = Claude Code (tap ou mod). */
+  provider?: string;
   usage: AccountUsage;
 }
 
@@ -44,8 +46,12 @@ export function parseStatuslineFile(raw: string, file: string, now: number, mtim
   if (fetched === undefined) return undefined;
   const usage = usageFromWindows({ five_hour: r.five_hour, seven_day: r.seven_day }, 'statusline', Math.min(now, fetched));
   if (!usage) return undefined;
-  usage.via = r.source === 'mod' ? 'mod' : 'tap';
+  // Arquivo da status line do Antigravity: origem própria (não é o tap nem o mod do Claude Code).
+  const provider = str(r.provider);
+  if (provider === 'antigravity') usage.source = 'antigravity';
+  else usage.via = r.source === 'mod' ? 'mod' : 'tap';
   const out: StatuslineUsage = { file, usage };
+  if (provider) out.provider = provider;
   const accountId = str(r.accountId);
   const configDir = str(r.configDir);
   if (accountId) out.accountId = accountId;

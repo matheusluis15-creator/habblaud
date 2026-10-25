@@ -22,6 +22,7 @@ export const SOURCE_LABEL: Record<NonNullable<AccountInfo['usage']>['source'], s
   statusline: tr('ao vivo (statusline do Claude Code)'),
   codex: tr('arquivos do Codex'),
   maestri: tr('medição do Maestri'),
+  antigravity: tr('ao vivo (status line do Antigravity)'),
 };
 
 /** Origem para mostrar: o arquivo ao vivo pode ter sido gravado pelo mod do Habblaud ou pelo tap. */
@@ -438,7 +439,12 @@ export class UsageCards {
 
     // Antigravity: os números vêm da medição do Maestri; não há o que instalar no Claude Code.
     if (antigravity) {
-      const note = state === 'empty' ? tr('Sem números: eles chegam pela medição do Maestri (com o monitor do Antigravity ligado lá).') : tr('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
+      const note =
+        state === 'empty'
+          ? tr('Sem números: eles chegam pela status line do Antigravity (a cada interação no terminal dele) ou pela medição do Maestri (com o monitor do Antigravity ligado lá).')
+          : u?.source === 'antigravity'
+            ? tr('Os números vêm da status line do Antigravity, atualizada a cada interação no terminal dele.')
+            : tr('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
       setText(r.tipNote, note);
       setHidden(r.tipNote, false);
       setHidden(r.tipSetup, true);

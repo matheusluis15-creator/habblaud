@@ -108,11 +108,19 @@ export class AccountsService {
       if (best) changed = this.usage.set(e.id, best.usage) || changed;
       else changed = this.usage.clear(e.id, 'statusline') || changed;
     }
+    // Status line do Antigravity: o arquivo traz `"provider": "antigravity"` (ou o id da conta) e vale o mais recente.
+    for (const e of this.external.get('antigravity') ?? []) {
+      const mine = files.filter((f) => f.provider === 'antigravity' || f.accountId === e.id);
+      const best = mine.reduce<StatuslineUsage | undefined>((acc, f) => (!acc || f.usage.fetchedAt > acc.usage.fetchedAt ? f : acc), undefined);
+      if (best) changed = this.usage.set(e.id, { ...best.usage, source: 'antigravity' }) || changed;
+      else changed = this.usage.clear(e.id, 'antigravity') || changed;
+    }
     if (this.usageViewChanged()) changed = true;
     if (changed) this.opts.onChange();
   }
 
   private fileMatches(e: AccountEntry, f: StatuslineUsage): boolean {
+    if (f.provider === 'antigravity') return false; // é do Antigravity, não de uma conta do Claude Code
     if (f.configDir) {
       const dir = resolve(f.configDir);
       if (dir === resolve(e.detected.configDir) || dir === resolve(e.dir)) return true;

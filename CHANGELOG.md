@@ -43,6 +43,11 @@ do meio (0.**3**.0).
   `HABBLAUD_ANTIGRAVITY_DIR` troca a pasta do CLI (padrão `~/.gemini/antigravity-cli`). Ficam de fora por enquanto:
   detectar "esperando permissão" (o formato ainda não foi visto), a lista de tarefas, o histórico de sessões antigas
   e o terminal do agente.
+- **Uso de 5h e da semana do Antigravity pela status line dele.** O Habblaud lê um arquivo de uso gravado pela status
+  line do `agy` (`<pasta de uso>/antigravity.json`, com `"provider": "antigravity"`, no mesmo formato do tap do Claude
+  Code), a cada interação no terminal, sem precisar do monitor do Maestri (que roda o `agy` por conta própria e
+  faz o Terminal piscar). O cartão mostra "ao vivo (status line do Antigravity)"; o arquivo e a medição do Maestri
+  convivem e vale o mais recente. O arquivo não casa com contas do Claude Code e vice-versa.
 - **A Copa agora é "Cozinha" e o Lounge é "Sala de Jogos".** Vale para os nomes dos cômodos no mapa, para o lugar
   citado nos eventos sociais (a roda "Papo na cozinha") e para os textos da ajuda e das configurações de som, nos
   quatro idiomas.

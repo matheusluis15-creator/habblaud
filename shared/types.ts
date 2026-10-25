@@ -288,9 +288,11 @@ export interface AccountUsage {
    * - 'statusline': capturado ao vivo e gravado em ~/.habblaud/usage/<conta>.json pelo mod do Habblaud
    *   (mod/habblaud, recomendado) ou pelo scripts/statusline-tap.mjs (campo rate_limits do statusline);
    * - 'cache': `cachedUsageUtilization` gravado pelo próprio Claude Code (atualiza quando alguém roda /usage);
-   * - 'codex': `rate_limits` dos arquivos de sessão do Codex (só se renovam enquanto alguma sessão roda).
+   * - 'codex': `rate_limits` dos arquivos de sessão do Codex (só se renovam enquanto alguma sessão roda);
+   * - 'maestri': a medição de cota do Maestri (.status.json);
+   * - 'antigravity': arquivo gravado pela status line do Antigravity (`"provider": "antigravity"`), a cada interação.
    */
-  source: 'cache' | 'statusline' | 'codex' | 'maestri';
+  source: 'cache' | 'statusline' | 'codex' | 'maestri' | 'antigravity';
   /** Quem gravou o arquivo ao vivo ('statusline'): o mod do Habblaud no Claude Code ou o tap de statusline. */
   via?: 'mod' | 'tap';
   /**

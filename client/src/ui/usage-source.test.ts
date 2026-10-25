@@ -14,6 +14,8 @@ describe('sourceLabel', () => {
     expect(sourceLabel({ source: 'statusline', fetchedAt: 0 })).toBe('ao vivo (statusline do Claude Code)');
     expect(sourceLabel({ source: 'cache', fetchedAt: 0 })).toBe('cache do /usage do Claude Code');
     expect(sourceLabel({ source: 'codex', fetchedAt: 0 })).toBe('arquivos do Codex');
+    expect(sourceLabel({ source: 'maestri', fetchedAt: 0 })).toBe('medição do Maestri');
+    expect(sourceLabel({ source: 'antigravity', fetchedAt: 0 })).toBe('ao vivo (status line do Antigravity)');
   });
 });
 
