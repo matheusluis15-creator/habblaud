@@ -41,8 +41,11 @@ do meio (0.**3**.0).
   O cartão do Antigravity passa a existir sempre que o CLI está instalado (sem números enquanto o monitor do Maestri
   estiver desligado; ligado, a medição dele alimenta o cartão). `HABBLAUD_ANTIGRAVITY=0` desliga e
   `HABBLAUD_ANTIGRAVITY_DIR` troca a pasta do CLI (padrão `~/.gemini/antigravity-cli`). Ficam de fora por enquanto:
-  detectar "esperando permissão" (o formato ainda não foi visto), a lista de tarefas, o histórico de sessões antigas
-  e o terminal do agente.
+  detectar "esperando permissão" (o formato ainda não foi visto), o histórico de sessões antigas e o terminal do
+  agente.
+- **Lista de tarefas do agente do Antigravity.** Quando o `agy` mantém um `task.md` na pasta da conversa
+  (`brain/<conversa>/task.md`, com `[ ]` a fazer, `[/]` em andamento e `[x]` pronta, itens aninhados incluídos), o
+  painel do agente mostra essas tarefas e acompanha as mudanças do arquivo. Só leitura; até 40 itens.
 - **Uso de 5h e da semana do Antigravity pela status line dele.** O Habblaud lê um arquivo de uso gravado pela status
   line do `agy` (`<pasta de uso>/antigravity.json`, com `"provider": "antigravity"`, no mesmo formato do tap do Claude
   Code), a cada interação no terminal, sem precisar do monitor do Maestri (que roda o `agy` por conta própria e

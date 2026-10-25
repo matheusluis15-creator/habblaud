@@ -18,6 +18,7 @@ import { log } from '../../log';
 import type { Office } from '../../model/office';
 import type { AgentSource } from '../source';
 import { listAgyPids, logStartedAt, parseCliLog, pidAlive } from './log';
+import { TaskFile, taskFilePath } from './tasks';
 import { TranscriptTail, type TailRead } from './tail';
 import { stepActivities, type AgyStep, type AgySub } from './transcript';
 
@@ -68,6 +69,8 @@ interface Session {
   logSize: number;
   inOffice: boolean;
   tail?: TranscriptTail;
+  /** O `task.md` da conversa (a lista de tarefas do agente). */
+  taskFile?: TaskFile;
   subs: Map<string, SubState>;
 }
 
@@ -233,12 +236,13 @@ export class AntigravitySource implements AgentSource {
       s.inOffice = true;
     }
     if (s.conversationId && !s.tail) s.tail = new TranscriptTail(this.transcriptFile(s.conversationId));
+    if (s.conversationId && !s.taskFile) s.taskFile = new TaskFile(taskFilePath(this.opts.dir, s.conversationId));
     const read = s.tail?.read();
     if (read) this.emit(s.id, read);
     const tracker = s.tail?.tracker;
     office.applyTranscript(s.id, {
       ...(tracker?.title ? { title: tracker.title } : {}),
-      tasks: [],
+      tasks: s.taskFile?.read() ?? [],
       stats: tracker ? { ...tracker.stats } : { toolCalls: 0, tokensIn: 0, tokensOut: 0, subagents: 0 },
       ...(s.model ? { model: s.model } : {}),
       ...(tracker?.lastAt ? { lastAt: tracker.lastAt } : {}),
@@ -283,6 +287,7 @@ export class AntigravitySource implements AgentSource {
     if (conv && conv !== s.conversationId) {
       s.conversationId = conv;
       delete s.tail;
+      delete s.taskFile;
       this.endSubs(s);
       if (s.inOffice) this.opts.office.switchSession(s.id, conv);
       s.sessionId = conv;

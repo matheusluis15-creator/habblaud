@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AccountsService } from '../../accounts/service';
@@ -137,6 +137,32 @@ describe('AntigravitySource', () => {
     source.poll();
     expect(office.get('antigravity:31364')!.status).toBe('idle');
     expect(office.get('antigravity:31364')!.activity?.kind).toBe('done'); // o Office sintetiza o "Concluiu em ..."
+  });
+
+  it('lista de tarefas: vem do task.md da conversa, acompanha as mudanças e some ao trocar de conversa', () => {
+    writeLog([...head(), created()]);
+    writeTranscript([userInput(0)]);
+    const taskMd = (conv: string) => join(dir, 'brain', conv, 'task.md');
+    writeFileSync(taskMd(CONV), '- [x] Criar a tela\n- [/] Ligar a API\n- [ ] Testar\n');
+    clock = T0 + 2_000;
+    const { office, source } = make();
+    source.poll();
+    expect(office.get('antigravity:31364')!.tasks.map((t) => [t.title, t.status])).toEqual([
+      ['Criar a tela', 'completed'],
+      ['Ligar a API', 'in_progress'],
+      ['Testar', 'pending'],
+    ]);
+
+    writeFileSync(taskMd(CONV), '- [x] Criar a tela\n- [x] Ligar a API\n- [/] Testar\n');
+    utimesSync(taskMd(CONV), new Date(Date.now() + 5_000), new Date(Date.now() + 5_000));
+    clock += 1_500;
+    source.poll();
+    expect(office.get('antigravity:31364')!.tasks.map((t) => t.status)).toEqual(['completed', 'completed', 'in_progress']);
+
+    appendFileSync(join(dir, 'log', LOG_NAME), `${created(OTHER_CONV)}\n`);
+    clock += 1_500;
+    source.poll();
+    expect(office.get('antigravity:31364')!.tasks).toEqual([]);
   });
 
   it('a conversa só aparece no primeiro prompt: o agente é o mesmo, com o mesmo nome, e passa a ter a conversa', () => {
