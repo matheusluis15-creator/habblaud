@@ -34,6 +34,13 @@ describe('parseCliLog', () => {
     expect(parseCliLog(log).conversationId).toBe(other);
   });
 
+  it('o modelo é o último "selected model override" do log (muda com o /model)', () => {
+    const line = (label: string) => `I1025 14:55:56.896143 261 model_config_manager.go:340] Propagating selected model override to backend: label="${label}"`;
+    expect(parseCliLog(`${line('Gemini 3.8 Flash (High)')}\n${line('Gemini 3.8 Flash (High)')}`).model).toBe('Gemini 3.8 Flash (High)');
+    expect(parseCliLog(`${line('Gemini 3.8 Flash (High)')}\nx\n${line('Gemini 3.8 Pro')}\n`).model).toBe('Gemini 3.8 Pro');
+    expect(parseCliLog(LOG).model).toBeUndefined();
+  });
+
   it('texto sem nada disso não devolve nada', () => {
     expect(parseCliLog('qualquer coisa')).toEqual({});
   });

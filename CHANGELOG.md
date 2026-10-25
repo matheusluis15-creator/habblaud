@@ -32,11 +32,17 @@ do meio (0.**3**.0).
   grava, sem abrir nenhum processo: o log de cada `agy` (pid, pasta de trabalho e conversa, com o pid confirmado como
   sendo de um `agy`) e o transcript da conversa. A sessão vira agente na sala da pasta de trabalho (o workspace do
   Maestri, com chefe masculino e o resto como nas outras ferramentas), com trabalhando/ocioso, a atividade atual
-  (as ferramentas que ele chama, com os mesmos ícones do Claude Code), título e números de ferramentas e tokens.
+  (as ferramentas que ele chama, com os mesmos ícones do Claude Code), título, **modelo** (o do log do processo,
+  que acompanha o `/model`) e números de ferramentas e tokens. **Comandos em segundo plano** (`run_command` que passa
+  a rodar em segundo plano) deixam o agente parado em "esperando o shell" até chegar o aviso de fim (código de saída
+  ou cancelamento), como no Claude Code. **Subagentes** (`invoke_subagent`) aparecem na sala com o papel pedido,
+  trabalham com o transcript da conversa filha e são entregues quando ela responde sem ferramenta; os já entregues
+  há mais de 10 min ao abrir o escritório nem entram.
   O cartão do Antigravity passa a existir sempre que o CLI está instalado (sem números enquanto o monitor do Maestri
   estiver desligado; ligado, a medição dele alimenta o cartão). `HABBLAUD_ANTIGRAVITY=0` desliga e
   `HABBLAUD_ANTIGRAVITY_DIR` troca a pasta do CLI (padrão `~/.gemini/antigravity-cli`). Ficam de fora por enquanto:
-  detectar "esperando permissão" e o histórico de sessões antigas.
+  detectar "esperando permissão" (o formato ainda não foi visto), a lista de tarefas, o histórico de sessões antigas
+  e o terminal do agente.
 - **A Copa agora é "Cozinha" e o Lounge é "Sala de Jogos".** Vale para os nomes dos cômodos no mapa, para o lugar
   citado nos eventos sociais (a roda "Papo na cozinha") e para os textos da ajuda e das configurações de som, nos
   quatro idiomas.

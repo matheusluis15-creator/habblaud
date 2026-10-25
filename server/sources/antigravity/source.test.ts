@@ -255,4 +255,155 @@ describe('AntigravitySource', () => {
     new AntigravitySource({ accounts, office, dir, env, now: () => clock });
     expect(accounts.list(new Map()).find((x) => x.provider === 'antigravity')).toMatchObject({ name: 'AGY', plan: 'Pro', short: 'AG', color: '#112233' });
   });
+
+  const ID = 'antigravity:31364';
+  const modelLine = (label: string) => `I1025 14:55:56.896143 261 model_config_manager.go:340] Propagating selected model override to backend: label="${label}"`;
+  const TASK = `${CONV}/task-3`;
+  const bgPlanner = () => planner(1, 500, { tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm run dev', toolSummary: 'Subindo o servidor' } }] });
+  const bgRunning = () => step({ step_index: 2, type: 'GENERIC', status: 'RUNNING', created_at: iso(1_000), content: `Created At: x\nTool is running as a background task with task id: ${TASK}\nTask logs are available at: file:///C:/x` });
+  const bgEnd = (body: string) =>
+    step({ step_index: 4, type: 'SYSTEM_MESSAGE', source: 'SYSTEM', created_at: iso(5_000), content: `The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n<SYSTEM_MESSAGE>\n[Message] timestamp=${iso(5_000)} sender=${TASK} priority=MESSAGE_PRIORITY_HIGH content=${body}\n</SYSTEM_MESSAGE>` });
+
+  it('o modelo vem do log do processo e acompanha a troca com o /model', () => {
+    writeLog([...head(), modelLine('Gemini 3.8 Flash (High)')]);
+    const { office, source } = make();
+    source.poll();
+    expect(office.get(ID)!.model).toBe('Gemini 3.8 Flash (High)');
+    appendFileSync(join(dir, 'log', LOG_NAME), `${modelLine('Gemini 3.8 Pro')}\n`);
+    clock += 1_500;
+    source.poll();
+    expect(office.get(ID)!.model).toBe('Gemini 3.8 Pro');
+  });
+
+  it('comando em segundo plano: o agente parado fica "esperando o shell"; ao avisar o fim, volta a ocioso', () => {
+    writeLog([...head(), created()]);
+    writeTranscript([userInput(0), bgPlanner(), bgRunning(), planner(3, 2_000, { content: 'O servidor está no ar.' })]);
+    clock = T0 + 3_000;
+    const { office, source } = make();
+    source.poll();
+    const a = office.get(ID)!;
+    expect(a.status).toBe('shell');
+    expect(a.shells).toHaveLength(1);
+    expect(a.shells![0]).toMatchObject({ id: TASK, background: true, kind: 'shell' });
+    expect(a.shells![0].command).toContain('npm run dev');
+    expect(a.activity?.text).toMatch(/shell/i);
+
+    appendTranscript([bgEnd('The command exited with code 0.\nOutput:\nok')]);
+    clock = T0 + 6_000;
+    source.poll();
+    const b = office.get(ID)!;
+    expect(b.status).toBe('idle');
+    expect(b.shells).toBeUndefined();
+  });
+
+  it('comando em segundo plano que falha ou é cancelado também encerra a espera', () => {
+    for (const body of ['The command exited with code 1.\nOutput:\nerro', 'Tool execution was canceled']) {
+      writeLog([...head(), created()]);
+      writeTranscript([userInput(0), bgPlanner(), bgRunning(), planner(3, 2_000, { content: 'No ar.' }), bgEnd(body)]);
+      clock = T0 + 6_000;
+      const { office, source } = make();
+      source.poll();
+      expect(office.get(ID)!.status).toBe('idle');
+      expect(office.get(ID)!.shells).toBeUndefined();
+    }
+  });
+
+  describe('subagentes', () => {
+    const CHILD = '11111111-2222-3333-4444-555555555555';
+    const SUB_ID = `${ID}:${CHILD}`;
+    const subs = JSON.stringify([{ Role: 'Pesquisador', TypeName: 'research', Prompt: 'x' }]);
+    const parent = () => [
+      userInput(0),
+      planner(1, 500, { tool_calls: [{ name: 'invoke_subagent', args: { Subagents: subs } }] }),
+      step({ step_index: 2, type: 'GENERIC', status: 'DONE', created_at: iso(1_000), content: `Created At: x\nCreated the following subagents:\n[{ "conversationId": "${CHILD}" }]` }),
+    ];
+
+    it('o subagente pedido pelo agente aparece na sala, trabalha e é entregue quando responde sem ferramenta', () => {
+      writeLog([...head(), created()]);
+      writeTranscript(parent());
+      writeTranscript([userInput(0, 'Pesquise o assunto'), planner(1, 1_500, { tool_calls: viewFile })], CHILD);
+      clock = T0 + 2_000;
+      const { office, source } = make();
+      source.poll();
+      const sub = office.get(SUB_ID)!;
+      expect(sub).toMatchObject({ kind: 'sub', parentId: ID, provider: 'antigravity', role: 'Pesquisador', sessionId: CHILD, status: 'working', roomId: work });
+      expect(sub.stats.toolCalls).toBe(1);
+
+      appendTranscript([planner(2, 3_000, { content: 'Achei o que você pediu.' })], CHILD);
+      clock = T0 + 4_000;
+      source.poll();
+      expect(office.get(SUB_ID)!.status).toBe('done');
+    });
+
+    it('subagente que voltou a trabalhar depois de entregar é reativado', () => {
+      writeLog([...head(), created()]);
+      writeTranscript(parent());
+      writeTranscript([userInput(0), planner(1, 1_500, { content: 'Pronto.' })], CHILD);
+      clock = T0 + 2_000;
+      const { office, source } = make();
+      source.poll();
+      expect(office.get(SUB_ID)!.status).toBe('done');
+      appendTranscript([userInput(2, 'Mais uma coisa'), planner(3, 2_500, { tool_calls: viewFile })], CHILD);
+      clock = T0 + 3_000;
+      source.poll();
+      expect(office.get(SUB_ID)!.status).toBe('working');
+    });
+
+    it('subagente sem transcript ainda (acabou de ser criado) entra trabalhando, sem papel quando o pedido não diz', () => {
+      writeLog([...head(), created()]);
+      writeTranscript([
+        userInput(0),
+        planner(1, 500, { tool_calls: [{ name: 'invoke_subagent', args: {} }] }),
+        step({ step_index: 2, type: 'GENERIC', status: 'DONE', created_at: iso(1_000), content: `Created the following subagents:\n[{ "conversationId": "${CHILD}" }]` }),
+      ]);
+      clock = T0 + 2_000;
+      const { office, source } = make();
+      source.poll();
+      expect(office.get(SUB_ID)).toMatchObject({ kind: 'sub', status: 'working', role: 'Subagente' });
+    });
+
+    it('subagente achado já entregue há muito tempo (transcript antigo, boot do escritório) nem entra', () => {
+      writeLog([...head(), created()]);
+      writeTranscript(parent());
+      writeTranscript([userInput(0), planner(1, 1_500, { content: 'Pronto.' })], CHILD);
+      clock = T0 + 60 * 60_000;
+      const { office, source } = make();
+      source.poll();
+      expect(office.get(SUB_ID)).toBeUndefined();
+    });
+
+    it('abrir outra conversa na mesma sessão entrega os subagentes da anterior', () => {
+      writeLog([...head(), created()]);
+      writeTranscript(parent());
+      writeTranscript([userInput(0), planner(1, 1_500, { tool_calls: viewFile })], CHILD);
+      clock = T0 + 2_000;
+      const { office, source } = make();
+      source.poll();
+      expect(office.get(SUB_ID)!.status).toBe('working');
+      appendFileSync(join(dir, 'log', LOG_NAME), `${created(OTHER_CONV)}\n`);
+      writeTranscript([userInput(0, 'Outra coisa')], OTHER_CONV);
+      clock = T0 + 3_000;
+      source.poll();
+      expect(office.get(SUB_ID)!.status).toBe('done');
+    });
+
+    it('quando o processo sai, o subagente sai junto com o agente', () => {
+      writeLog([...head(), created()]);
+      writeTranscript(parent());
+      writeTranscript([userInput(0), planner(1, 1_500, { tool_calls: viewFile })], CHILD);
+      clock = T0 + 2_000;
+      const { office, source } = make();
+      source.poll();
+      alive.delete(31364);
+      clock += 1_500;
+      source.poll();
+      expect(office.get(ID)!.status).toBe('offline');
+      // O Office encerra os subagentes junto (done) e todos saem do escritório depois do prazo de saída.
+      expect(office.get(SUB_ID)!.status).toBe('done');
+      clock += 60_000;
+      office.tick();
+      expect(office.get(ID)).toBeUndefined();
+      expect(office.get(SUB_ID)).toBeUndefined();
+    });
+  });
 });

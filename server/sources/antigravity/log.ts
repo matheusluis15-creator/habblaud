@@ -11,11 +11,14 @@ export interface CliLogInfo {
   workspaceDir?: string;
   /** Conversa atual: a última criada ou aberta (a sessão ainda não tem conversa antes do primeiro prompt). */
   conversationId?: string;
+  /** Modelo em uso (o último `Propagating selected model override ... label="..."`; muda com o /model). */
+  model?: string;
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PID = /Starting language server process with pid (\d+)/;
 const WORKSPACE = /workspaceDirs=\[([^\]\r\n]*)\]/;
+const MODEL = /Propagating selected model override to backend: label="([^"\r\n]+)"/g;
 const CONVERSATION = new RegExp(`(?:Created conversation|GetConversationDetail: found conversation) (${UUID})`, 'g');
 /** Uma pasta com letra de drive: o Go imprime a lista separada por espaço, e um caminho pode ter espaços dentro. */
 const DRIVE_PATH = /[A-Za-z]:[\\/].*?(?=\s+[A-Za-z]:[\\/]|$)/g;
@@ -31,6 +34,9 @@ export function parseCliLog(text: string): CliLogInfo {
   let last: string | undefined;
   for (const m of text.matchAll(CONVERSATION)) last = m[1];
   if (last) info.conversationId = last;
+  let model: string | undefined;
+  for (const m of text.matchAll(MODEL)) model = m[1].trim();
+  if (model) info.model = model;
   return info;
 }
 

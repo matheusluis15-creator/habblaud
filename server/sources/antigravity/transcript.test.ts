@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AgyTracker, describeAgyTool, parseStep, RUNNING_MAX_MS, stepActivities, userText, WORKING_MAX_MS } from './transcript';
+import { AgyTracker, describeAgyTool, parseStep, RUNNING_MAX_MS, SHELL_MAX_AGE_MS, stepActivities, userText, WORKING_MAX_MS } from './transcript';
 
 const T0 = Date.parse('2026-10-25T17:56:00Z');
 const iso = (ms: number) => new Date(T0 + ms).toISOString();
@@ -144,3 +144,121 @@ describe('AgyTracker', () => {
     expect(t.lastAt).toBe(T0);
   });
 });
+
+describe('AgyTracker: comandos em segundo plano', () => {
+  const CONV = 'acf88f45-bf3d-4835-9729-8718ad505d3d';
+  const TASK = `${CONV}/task-3`;
+  const runCall = [{ name: 'run_command', args: { CommandLine: 'npm run dev', toolSummary: 'Subindo o servidor de desenvolvimento' } }];
+  const running = (index: number, ms: number) =>
+    step({ step_index: index, type: 'GENERIC', status: 'RUNNING', created_at: iso(ms), content: `Created At: x\nTool is running as a background task with task id: ${TASK}\nTask logs are available at: file:///C:/x` });
+  const sysMsg = (index: number, ms: number, body: string) =>
+    step({
+      step_index: index,
+      type: 'SYSTEM_MESSAGE',
+      source: 'SYSTEM',
+      created_at: iso(ms),
+      content: `The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n<SYSTEM_MESSAGE>\n[Message] timestamp=${iso(ms)} sender=${TASK} priority=MESSAGE_PRIORITY_HIGH content=${body}\n</SYSTEM_MESSAGE>`,
+    });
+
+  it('o resultado RUNNING de um run_command abre um comando em segundo plano (com o rótulo e o comando)', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: runCall }));
+    t.apply(running(2, 1_000));
+    const jobs = t.runningShells(T0 + 2_000);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ id: TASK, startedAt: T0 + 1_000 });
+    expect(jobs[0].command).toContain('npm run dev');
+    expect(jobs[0].label.length).toBeGreaterThan(0);
+  });
+
+  it('o resumo que o modelo escreve entre aspas aparece sem as aspas de fora', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: [{ name: 'run_command', args: { CommandLine: 'node x.js', toolSummary: '"Find statusline functions in agy.exe"' } }] }));
+    t.apply(running(2, 1_000));
+    const [job] = t.runningShells(T0 + 2_000);
+    expect(job.label).not.toMatch(/^["“]|["”]$/);
+    expect(job.label).toContain('Find statusline functions');
+    const { desc } = describeAgyTool({ name: 'manage_task', args: { toolSummary: '“Atualizando as tarefas”' } });
+    expect(desc.detail).toBe('Atualizando as tarefas');
+  });
+
+  it('a SYSTEM_MESSAGE do mesmo task-N com código 0 encerra com sucesso; código diferente, falha; cancelado, interrompido', () => {
+    const outcomeOf = (body: string) => {
+      const t = new AgyTracker();
+      t.apply(step({ step_index: 1, tool_calls: runCall }));
+      t.apply(running(2, 1_000));
+      t.apply(sysMsg(3, 5_000, body));
+      expect(t.runningShells(T0 + 6_000)).toHaveLength(0);
+      return t.takeEnded();
+    };
+    expect(outcomeOf('The command exited with code 0.')).toMatchObject([{ outcome: 'ok', at: T0 + 5_000 }]);
+    expect(outcomeOf('The command exited with code 1.')).toMatchObject([{ outcome: 'failed' }]);
+    expect(outcomeOf('Tool execution was canceled')).toMatchObject([{ outcome: 'killed' }]);
+  });
+
+  it('mensagem de outro task, sem código de saída ou repetida não encerra nada; cada fim sai uma vez', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: runCall }));
+    t.apply(running(2, 1_000));
+    t.apply(step({ step_index: 3, type: 'SYSTEM_MESSAGE', created_at: iso(2_000), content: 'sender=outra-conversa/task-9 content=The command exited with code 0.' }));
+    t.apply(sysMsg(4, 3_000, 'ainda rodando, sem código de saída'));
+    expect(t.runningShells(T0 + 4_000)).toHaveLength(1);
+    t.apply(sysMsg(5, 5_000, 'The command exited with code 0.'));
+    t.apply(sysMsg(5, 5_000, 'The command exited with code 0.'));
+    expect(t.takeEnded()).toHaveLength(1);
+    expect(t.takeEnded()).toHaveLength(0);
+  });
+
+  it('comando em primeiro plano (resultado DONE) não vira shell; comando antigo demais deixa de contar', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: runCall }));
+    t.apply(step({ step_index: 2, type: 'GENERIC', status: 'DONE', content: 'saída' }));
+    expect(t.runningShells(T0 + 1_000)).toHaveLength(0);
+    const u = new AgyTracker();
+    u.apply(step({ step_index: 1, tool_calls: runCall }));
+    u.apply(running(2, 0));
+    expect(u.runningShells(T0 + SHELL_MAX_AGE_MS - 1_000)).toHaveLength(1);
+    expect(u.runningShells(T0 + SHELL_MAX_AGE_MS + 1_000)).toHaveLength(0);
+  });
+
+  it('o resultado liga ao comando certo mesmo com várias chamadas no mesmo passo', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: [{ name: 'view_file', args: { AbsolutePath: 'D:\\a.ts' } }, ...runCall] }));
+    t.apply(step({ step_index: 2, type: 'GENERIC', status: 'DONE', content: 'conteúdo do arquivo' }));
+    t.apply(running(3, 1_000));
+    expect(t.runningShells(T0 + 2_000)).toHaveLength(1);
+  });
+
+  it('o comando não leva segredo para a tela', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: [{ name: 'run_command', args: { CommandLine: 'curl -H "Authorization: Bearer sk-ant-abcdefghijklmnop1234567890" https://x' } }] }));
+    t.apply(running(2, 1_000));
+    expect(JSON.stringify(t.runningShells(T0 + 2_000))).not.toContain('abcdefghijklmnop1234567890');
+  });
+});
+
+describe('AgyTracker: subagentes', () => {
+  const CHILD = '11111111-2222-3333-4444-555555555555';
+  const CHILD2 = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+  const subs = JSON.stringify([{ Role: 'Pesquisador', TypeName: 'research', Prompt: 'x' }, { Role: 'Revisor', TypeName: 'review', Prompt: 'y' }]);
+  const created = (...ids: string[]) =>
+    `Created At: x\nCreated the following subagents:\n[${ids.map((id) => `{ "conversationId":  "${id}", "logAbsoluteUri":  "file:///C:/x" }`).join(', ')}]`;
+
+  it('o resultado do invoke_subagent traz as conversas filhas, na ordem, com os papéis pedidos', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: [{ name: 'invoke_subagent', args: { Subagents: subs } }] }));
+    t.apply(step({ step_index: 2, type: 'GENERIC', status: 'DONE', content: created(CHILD, CHILD2) }));
+    expect(t.takeNewSubs()).toEqual([{ conversationId: CHILD, role: 'Pesquisador', at: T0 }, { conversationId: CHILD2, role: 'Revisor', at: T0 }]);
+    expect(t.takeNewSubs()).toEqual([]);
+    expect(t.stats.subagents).toBe(1);
+  });
+
+  it('argumento sem papéis legíveis: a conversa vem sem papel; a mesma conversa não repete; erro não cria subagente', () => {
+    const t = new AgyTracker();
+    t.apply(step({ step_index: 1, tool_calls: [{ name: 'invoke_subagent', args: { Subagents: 'não é json' } }, { name: 'invoke_subagent', args: {} }] }));
+    t.apply(step({ step_index: 2, type: 'GENERIC', status: 'DONE', content: created(CHILD) }));
+    t.apply(step({ step_index: 3, type: 'GENERIC', status: 'ERROR', content: created(CHILD2) }));
+    expect(t.takeNewSubs()).toEqual([{ conversationId: CHILD, at: T0 }]);
+  });
+});
+
