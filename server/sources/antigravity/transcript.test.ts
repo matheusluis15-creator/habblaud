@@ -196,6 +196,20 @@ describe('AgyTracker: comandos em segundo plano', () => {
     expect(outcomeOf('Tool execution was canceled')).toMatchObject([{ outcome: 'killed' }]);
   });
 
+  it('o texto novo do agy ("Task id ... finished with result:" e "Command exited with code N.") também encerra', () => {
+    const outcomeOf = (body: string) => {
+      const t = new AgyTracker();
+      t.apply(step({ step_index: 1, tool_calls: runCall }));
+      t.apply(running(2, 1_000));
+      t.apply(sysMsg(3, 5_000, `Task id "${TASK}" ${body}`));
+      return t.takeEnded().map((e) => e.outcome);
+    };
+    expect(outcomeOf('finished with result:\nCommand exited with code 0.\nCommand output:\nok')).toEqual(['ok']);
+    expect(outcomeOf('finished with result:\nCommand exited with code 2.\nCommand output:\nerro')).toEqual(['failed']);
+    expect(outcomeOf('was canceled with result:\nTool execution was canceled\nLog: file:///C:/x')).toEqual(['killed']);
+    expect(outcomeOf('finished with result:\nsem código de saída')).toEqual(['ok']);
+  });
+
   it('mensagem de outro task, sem código de saída ou repetida não encerra nada; cada fim sai uma vez', () => {
     const t = new AgyTracker();
     t.apply(step({ step_index: 1, tool_calls: runCall }));

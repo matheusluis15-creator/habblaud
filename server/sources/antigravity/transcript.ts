@@ -19,8 +19,10 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const BACKGROUND_TASK = /background task with task id:\s*(\S+)/;
 /** `sender=<conversa>/task-N` numa SYSTEM_MESSAGE: quem avisa (o mesmo id da tarefa em segundo plano). */
 const SENDER = /sender=(\S+\/task-\d+)/;
-const EXIT_CODE = /The command exited with code (-?\d+)/;
-const CANCELED = /Tool execution was canceled/;
+// O texto do aviso mudou entre versões do agy: "The command exited with code 0." e "Command exited with code 0.".
+const EXIT_CODE = /command exited with code (-?\d+)/i;
+const CANCELED = /was canceled with result|Tool execution was canceled/i;
+const FINISHED = /finished with result:/i;
 /** O resultado do invoke_subagent lista as conversas filhas (`"conversationId": "..."`), na ordem em que foram pedidas. */
 const CONVERSATION_ID = new RegExp(`"conversationId"\\s*:\\s*"(${UUID})"`, 'g');
 
@@ -248,7 +250,8 @@ export class AgyTracker {
     const job = id ? this.shells.get(id) : undefined;
     if (!id || !job) return;
     const code = EXIT_CODE.exec(text)?.[1];
-    const outcome: ShellOutcome | undefined = CANCELED.test(text) ? 'killed' : code === undefined ? undefined : code === '0' ? 'ok' : 'failed';
+    // Cancelado; senão o código de saída; sem código mas "terminou com resultado": sucesso.
+    const outcome: ShellOutcome | undefined = CANCELED.test(text) ? 'killed' : code !== undefined ? (code === '0' ? 'ok' : 'failed') : FINISHED.test(text) ? 'ok' : undefined;
     if (!outcome) return;
     this.shells.delete(id);
     this.ended.push({ job, outcome, at: step.at });
