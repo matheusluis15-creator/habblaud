@@ -62,7 +62,7 @@ describe('cartão de uso de uma conta do Codex', () => {
     expect(usageSubtitle({ provider: 'antigravity', configDir: '~/.maestri' })).toBe('~/.maestri');
   });
 
-  it('Antigravity sem números pede para abrir o Maestri (não o passo a passo do Claude Code)', () => {
-    expect(usageMessage({ provider: 'antigravity', usageStatus: 'disabled' })).toEqual(['sem dados: abra o Maestri', 'sem dados']);
+  it('Antigravity sem números mostra "sem dados de uso", como as outras contas (e a dica do cartão explica de onde vêm)', () => {
+    expect(usageMessage({ provider: 'antigravity', usageStatus: 'disabled' })).toEqual(['sem dados de uso', 'sem dados']);
   });
 });

@@ -57,9 +57,13 @@ describe('MaestriUsageSource', () => {
   let tmp: ReturnType<typeof tempDir>;
   let file: string;
   let clock = Date.parse('2026-10-25T00:05:00Z');
-  const make = (env: NodeJS.ProcessEnv = {}) => {
+  /** A conta do Antigravity é da fonte de agentes dele (sources/antigravity): aqui já vem registrada, como lá. */
+  const make = (opts: { antigravity?: boolean } = {}) => {
     const accounts = new AccountsService({ dirs: [], home: tmp.dir, env: {}, onChange: () => {}, now: () => clock });
-    const source = new MaestriUsageSource({ accounts, file, env, now: () => clock });
+    if (opts.antigravity !== false) {
+      accounts.setProviderAccounts('antigravity', [{ dir: tmp.dir, detected: { id: 'antigravity', configDir: tmp.dir, short: 'G', name: 'Antigravity', color: '#5cc97b' } }]);
+    }
+    const source = new MaestriUsageSource({ accounts, file, now: () => clock });
     return { accounts, source };
   };
   const write = (providers: unknown[]) => writeFileSync(file, JSON.stringify({ providers, updatedAt: '2026-10-25T00:03:00Z' }));
@@ -73,7 +77,7 @@ describe('MaestriUsageSource', () => {
   });
   afterEach(() => tmp.cleanup());
 
-  it('registra o cartão do Antigravity com os números do Maestri', () => {
+  it('empurra os números do Maestri para a conta do Antigravity', () => {
     write([antigravity()]);
     const { accounts, source } = make();
     source.poll();
@@ -82,31 +86,32 @@ describe('MaestriUsageSource', () => {
     expect(acc.usage).toMatchObject({ source: 'maestri', fiveHour: { utilization: 2.8 }, sevenDay: { utilization: 0.8 } });
   });
 
-  it('nome, plano, letra e cor vêm de HABBLAUD_ACCOUNTS (item com provider antigravity)', () => {
-    write([antigravity()]);
-    const env = { HABBLAUD_ACCOUNTS: JSON.stringify([{ id: '.claude', name: 'Claude' }, { provider: 'antigravity', name: 'AGY', plan: 'Pro', short: 'AG', color: '#112233' }]) };
-    const { accounts, source } = make(env);
-    source.poll();
-    expect(list(accounts)[0]).toMatchObject({ name: 'AGY', plan: 'Pro', short: 'AG', color: '#112233' });
-  });
-
-  it('sem o arquivo do Maestri não há cartão', () => {
-    const { accounts, source } = make();
-    source.poll();
-    expect(list(accounts)).toHaveLength(0);
-  });
-
-  it('o cartão some quando o provedor sai do arquivo e volta quando reaparece', () => {
-    write([antigravity()]);
+  it('sem o arquivo do Maestri a conta continua, só sem números', () => {
     const { accounts, source } = make();
     source.poll();
     expect(list(accounts)).toHaveLength(1);
+    expect(list(accounts)[0].usage).toBeUndefined();
+  });
+
+  it('com o monitor do Antigravity desligado no Maestri os números somem, mas a conta fica; volta quando religa', () => {
+    write([antigravity()]);
+    const { accounts, source } = make();
+    source.poll();
+    expect(list(accounts)[0].usage).toBeDefined();
     write([antigravity({ enabled: false })]);
     source.poll();
-    expect(list(accounts)).toHaveLength(0);
+    expect(list(accounts)).toHaveLength(1);
+    expect(list(accounts)[0].usage).toBeUndefined();
     write([antigravity()]);
     source.poll();
-    expect(list(accounts)).toHaveLength(1);
+    expect(list(accounts)[0].usage).toBeDefined();
+  });
+
+  it('sem conta do Antigravity no Habblaud (CLI nunca usado) a medição não cria uma', () => {
+    write([antigravity()]);
+    const { accounts, source } = make({ antigravity: false });
+    source.poll();
+    expect(list(accounts)).toHaveLength(0);
   });
 
   it('medição com erro mantém o cartão, mas sem números', () => {
@@ -131,7 +136,8 @@ describe('MaestriUsageSource', () => {
     writeFileSync(file, '{ quebrado');
     const { accounts, source } = make();
     expect(() => source.poll()).not.toThrow();
-    expect(list(accounts)).toHaveLength(0);
+    expect(list(accounts)).toHaveLength(1);
+    expect(list(accounts)[0].usage).toBeUndefined();
     rmSync(file);
   });
 

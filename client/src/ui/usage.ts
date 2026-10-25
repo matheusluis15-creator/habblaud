@@ -187,7 +187,6 @@ export function usageSubtitle(a: Pick<AccountInfo, 'email' | 'plan' | 'configDir
 export function usageMessage(a: Pick<AccountInfo, 'usage' | 'usageStatus' | 'provider'>): [string, string] {
   const state = cardState(a);
   if (state === 'noquota') return [tr('sem cota'), tr('sem cota')];
-  if (isAntigravity(a)) return [tr('sem dados: abra o Maestri'), tr('sem dados')];
   if (isCodex(a)) return [tr('sem dados ainda'), tr('sem dados')];
   return [tr('sem dados de uso'), tr('sem dados')];
 }
@@ -439,7 +438,7 @@ export class UsageCards {
 
     // Antigravity: os números vêm da medição do Maestri; não há o que instalar no Claude Code.
     if (antigravity) {
-      const note = state === 'empty' ? tr('Sem números: abra o Maestri, que mede a cota do Antigravity; o Habblaud lê o resultado.') : tr('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
+      const note = state === 'empty' ? tr('Sem números: eles chegam pela medição do Maestri (com o monitor do Antigravity ligado lá).') : tr('Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.');
       setText(r.tipNote, note);
       setHidden(r.tipNote, false);
       setHidden(r.tipSetup, true);

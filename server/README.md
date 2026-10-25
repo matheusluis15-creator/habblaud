@@ -482,6 +482,8 @@ em `shared/world/city.ts` (fonte da verdade; o servidor do mundo guarda a cópia
 | `HABBLAUD_BIND` | — (Compose: `127.0.0.1`) | só Docker: interface do host onde a porta é publicada, repassada ao container; só loopback liga o terminal |
 | `HABBLAUD_TERMINAL` | — | `0` desliga o terminal, as permissões e as mensagens pelo escritório (não liga com a porta exposta) |
 | `HABBLAUD_CODEX` | ligado | `0` desliga a fonte do Codex |
+| `HABBLAUD_ANTIGRAVITY` | ligado | `0` desliga a fonte do Antigravity (`sources/antigravity/`) |
+| `HABBLAUD_ANTIGRAVITY_DIR` | `~/.gemini/antigravity-cli` | pasta de dados do CLI do Antigravity (só leitura): `log/cli-*.log` e `brain/<conversa>/.system_generated/logs/transcript.jsonl` |
 | `HABBLAUD_MAESTRI` | ligado | `0` desliga o agrupamento das salas por workspace do Maestri (`model/maestri.ts`) |
 | `HABBLAUD_MAESTRI_DIR` | `~/.maestri` | pasta de dados do Maestri (só leitura): `manifest.json`, `workspaces/` e `floors/` |
 | `HABBLAUD_CODEX_DIRS` | — | pastas do Codex separadas por vírgula; substitui a detecção (`CODEX_HOME` e `~/.codex*`) |

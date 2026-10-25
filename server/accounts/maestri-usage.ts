@@ -2,18 +2,14 @@
 // nada de credenciais, rede nem de rodar a CLI das ferramentas (que abriria janelas). O Maestri renova o arquivo a cada
 // ~10 min enquanto está aberto; fechado, os números envelhecem e o cartão mostra "desatualizado".
 //
-// - Antigravity: não tem outra fonte. A conta entra como as de outras ferramentas (AccountsService.setProviderAccounts)
-//   e os números, como setUsage. Nome, plano, letra e cor vêm de um item de HABBLAUD_ACCOUNTS com
-//   `"provider": "antigravity"`.
-// - Codex: a conta e a fonte própria (arquivos de sessão) continuam como são; a medição do Maestri entra ao lado, como
-//   mais uma origem. Vale a mais recente (UsageStore), então o cartão não fica parado quando nenhuma sessão do Codex
-//   roda.
+// Só EMPURRA números para contas que já existem (a do Antigravity é registrada pela fonte de agentes dele,
+// sources/antigravity/source.ts; a do Codex, pela fonte do Codex). A medição entra ao lado das outras origens, como
+// mais uma: vale a mais recente (UsageStore). Assim o cartão do Codex não fica parado quando nenhuma sessão dele roda,
+// e o do Antigravity fica sem números (não some) quando o monitor do Maestri está desligado.
 import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import type { AccountUsage, UsageWindow } from '../../shared/types';
 import { errMsg, log } from '../log';
 import { tr } from '../../shared/i18n';
-import { ACCOUNT_COLORS, parseAccountOverrides } from './detect';
 import type { AccountsService } from './service';
 import { toEpochMs } from './usage';
 
@@ -91,7 +87,7 @@ export class MaestriUsageSource {
     this.timer = null;
   }
 
-  /** Relê o arquivo: registra (ou tira) o cartão do Antigravity e empurra os números dele e os do Codex. */
+  /** Relê o arquivo e empurra os números do Antigravity e do Codex para as contas deles. */
   poll(): void {
     const { file } = this.opts;
     let status: unknown;
@@ -103,40 +99,17 @@ export class MaestriUsageSource {
         log.warnOnce('maestri-usage-read', tr('Não consegui ler o uso do Antigravity em {0} ({1}); o cartão fica sem números.', [file, errMsg(err)]));
       }
     }
-    this.pollAntigravity(findProvider(status, 'antigravity'));
-    this.pollCodex(findProvider(status, 'codex'));
+    this.push('antigravity', findProvider(status, 'antigravity'));
+    this.push('codex', findProvider(status, 'codex'));
   }
 
-  private pollAntigravity(provider: Record<string, unknown> | undefined): void {
-    const { accounts, file } = this.opts;
-    if (!provider) {
-      accounts.setProviderAccounts('antigravity', []);
-      return;
-    }
-    const ov = parseAccountOverrides(this.opts.env?.HABBLAUD_ACCOUNTS ?? process.env.HABBLAUD_ACCOUNTS).find((o) => o.provider === 'antigravity');
-    const plan = str(ov?.plan);
-    const [entry] = accounts.setProviderAccounts('antigravity', [
-      {
-        dir: dirname(file),
-        detected: {
-          id: 'antigravity',
-          configDir: dirname(file),
-          short: str(ov?.short)?.slice(0, 3) ?? 'G',
-          name: str(ov?.name) ?? 'Antigravity',
-          color: str(ov?.color) ?? ACCOUNT_COLORS[2],
-          ...(plan ? { plan } : {}),
-        },
-      },
-    ]);
-    const usage = parseMaestriUsage(provider, this.now());
-    if (usage) accounts.setUsage(entry.id, usage);
-    else accounts.clearUsage(entry.id, 'maestri');
-  }
-
-  /** O Maestri mede o Codex da pasta padrão: vai para a conta ".codex" (ou, na falta dela, a primeira do Codex). */
-  private pollCodex(provider: Record<string, unknown> | undefined): void {
+  /**
+   * Empurra os números de `provider` para a conta dele (a do Antigravity, ou a ".codex" do Codex; na falta dela, a
+   * primeira). Sem conta no Habblaud, nada a fazer; sem medição (provedor desligado ou com erro), a origem some.
+   */
+  private push(tool: 'antigravity' | 'codex', provider: Record<string, unknown> | undefined): void {
     const { accounts } = this.opts;
-    const list = accounts.entriesOf('codex');
+    const list = accounts.entriesOf(tool);
     const entry = list.find((e) => e.id === '.codex') ?? list[0];
     if (!entry) return;
     const usage = provider ? parseMaestriUsage(provider, this.now()) : undefined;

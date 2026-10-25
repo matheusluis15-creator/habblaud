@@ -2,6 +2,7 @@
 // mantém o modelo do escritório e transmite via SSE. Sem dependências de runtime.
 //   npm run dev    -> tsx server/index.ts --dev (Vite em middleware mode, HMR no mesmo servidor)
 //   npm start      -> node dist/server/index.js (serve dist/client)
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -39,6 +40,7 @@ import type { CodexLive } from './sources/codex/live';
 import { ClaudeWatcher } from './sources/watcher';
 import { discoverCodexDirs } from './sources/codex/accounts';
 import { CodexHistory } from './sources/codex/history';
+import { AntigravitySource } from './sources/antigravity/source';
 import { CodexSource } from './sources/codex/source';
 import { createBuildReader, readBuildInfo } from './build';
 import { UpdateChecker } from './updates/checker';
@@ -148,6 +150,12 @@ const agents = new SourceSet([claude]);
 const codexDirs = config.codex ? discoverCodexDirs(process.env, config.home) : [];
 const codex = codexDirs.length ? new CodexSource({ accounts, office, dirs: codexDirs, env: process.env, home: config.home }) : undefined;
 if (codex) agents.add(codex);
+// Antigravity (CLI agy): as sessões abertas pelos arquivos do próprio CLI (sources/antigravity/), sem abrir processo.
+// HABBLAUD_ANTIGRAVITY=0 desliga; HABBLAUD_ANTIGRAVITY_DIR troca a pasta (padrão ~/.gemini/antigravity-cli).
+const antigravityFlag = process.env.HABBLAUD_ANTIGRAVITY?.trim();
+const antigravityDir = antigravityFlag && !isTruthy(antigravityFlag) ? null : process.env.HABBLAUD_ANTIGRAVITY_DIR?.trim() || join(homedir(), '.gemini', 'antigravity-cli');
+const antigravity = antigravityDir && existsSync(antigravityDir) ? new AntigravitySource({ accounts, office, dir: antigravityDir, env: process.env }) : undefined;
+if (antigravity) agents.add(antigravity);
 // Eventos dos hooks do Codex (POST /api/codex/events, mod/habblaud-codex/hook.mjs): vão para a fonte do Codex ao vivo
 // (CodexLive); sem ela (nenhuma pasta do Codex ou HABBLAUD_CODEX=0) a rota responde {ok: false}.
 const codexLive: CodexLive | undefined = codex;

@@ -1662,8 +1662,7 @@ export const FR: Readonly<Record<string, string>> = {
   "rooms.json ilegível ({0}); sem nomes de sala personalizados.": "rooms.json illisible ({0}) ; pas de noms de salle personnalisés.",
   "Não consegui ler os workspaces do Maestri em {0} ({1}); as salas ficam por pasta.": "Impossible de lire les workspaces de Maestri dans {0} ({1}) ; les salles restent par dossier.",
   "medição do Maestri": "mesure de Maestri",
-  "sem dados: abra o Maestri": "pas de données : ouvrez Maestri",
-  "Sem números: abra o Maestri, que mede a cota do Antigravity; o Habblaud lê o resultado.": "Pas de chiffres : ouvrez Maestri, qui mesure le quota d'Antigravity ; Habblaud lit le résultat.",
+  "Sem números: eles chegam pela medição do Maestri (com o monitor do Antigravity ligado lá).": "Pas de chiffres : ils viennent de la mesure de Maestri (avec le moniteur Antigravity activé là-bas).",
   "Os números vêm da medição do Maestri, renovada a cada ~10 min com o Maestri aberto.": "Les chiffres viennent de la mesure de Maestri, actualisée toutes les ~10 min tant que Maestri est ouvert.",
   "Não consegui ler o uso do Antigravity em {0} ({1}); o cartão fica sem números.": "Impossible de lire l'usage d'Antigravity dans {0} ({1}) ; la carte reste sans chiffres.",
   "Não consegui gravar {0}: {1}": "Impossible d'écrire {0} : {1}",
@@ -1742,6 +1741,7 @@ export const FR: Readonly<Record<string, string>> = {
 
   // server/sources/source.ts
   "Fonte de agentes {0}: falha ao iniciar ({1}).": "Source d'agents {0} : échec du démarrage ({1}).",
+  "Fonte do Antigravity: falha ao ler as sessões ({0}).": "Source Antigravity : impossible de lire les sessions ({0}).",
   "Fonte de agentes {0}: falha ao parar ({1}).": "Source d'agents {0} : échec de l'arrêt ({1}).",
   "Histórico de sessões ({0}): falha ao listar ({1}).": "Historique des sessions ({0}) : échec du listage ({1}).",
 

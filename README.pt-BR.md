@@ -725,6 +725,8 @@ Tudo funciona sem configurar nada. Se precisar ajustar, use variáveis de ambien
 | `HABBLAUD_REMOTE_ALLOW` | `permissions` | O que o [celular com login](#celular-com-login-e-https-aprovando-pedidos) pode fazer: `permissions`, `messages`, `terminal`, `spawn` (separados por vírgula) ou `none`. Os outros `HABBLAUD_REMOTE_*` são escritos pelo `npm run remote:setup`. |
 | `HABBLAUD_MENSAGENS` | ligado (com o terminal) | `0` desliga só as mensagens pelo escritório (a caixa no terminal e nos detalhes do agente). |
 | `HABBLAUD_CODEX` | ligado | `0` desliga o Codex no escritório. |
+| `HABBLAUD_ANTIGRAVITY` | ligado | `0` desliga a fonte do Antigravity (agentes do CLI `agy`). |
+| `HABBLAUD_ANTIGRAVITY_DIR` | `~/.gemini/antigravity-cli` | Pasta de dados do CLI do Antigravity (só leitura): `log/` e `brain/`. |
 | `HABBLAUD_MAESTRI` | ligado | `0` desliga o agrupamento das salas por workspace do Maestri. |
 | `HABBLAUD_MAESTRI_DIR` | `~/.maestri` | Pasta de dados do Maestri, de onde os workspaces são lidos (só leitura). |
 | `HABBLAUD_CODEX_DIRS` | detecção automática | Pastas do Codex, separadas por vírgula (no lugar de `~/.codex*` e `CODEX_HOME`). |
