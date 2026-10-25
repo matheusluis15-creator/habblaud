@@ -33,14 +33,16 @@ export const NAME_POOL: readonly PersonName[] = Object.freeze(
  * Escolhe um nome determinístico para `id`, evitando os já usados.
  * Se o pool esgotar, acrescenta um sufixo numérico ("Ana 2").
  */
-export function pickName(id: string, used: ReadonlySet<string>): PersonName {
-  const n = NAME_POOL.length;
+export function pickName(id: string, used: ReadonlySet<string>, look?: PersonName['look']): PersonName {
+  // `look` restringe o sorteio a nomes femininos ('f') ou masculinos ('m'); sem ele, o pool todo (como sempre foi).
+  const pool = look ? NAME_POOL.filter((p) => p.look === look) : NAME_POOL;
+  const n = pool.length;
   const start = hash32(id) % n;
   for (let i = 0; i < n; i++) {
-    const cand = NAME_POOL[(start + i) % n];
+    const cand = pool[(start + i) % n];
     if (!used.has(cand.name)) return cand;
   }
-  const base = NAME_POOL[start];
+  const base = pool[start];
   for (let k = 2; ; k++) {
     const name = `${base.name} ${k}`;
     if (!used.has(name)) return { name, look: base.look };

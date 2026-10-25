@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
 import { isMaestriProbeDir, MaestriWorkspaces } from './maestri';
+import { pickName } from '../../shared/names';
 import { NameStore } from './names';
 import { Office } from './office';
 
@@ -291,5 +292,56 @@ describe('Maestri: projetos', () => {
     expect(isMaestriProbeDir(`D:\\Projetos\\meu-maestri-usage-${guid}`)).toBe(false);
     expect(isMaestriProbeDir(`D:\\Projetos\\maestri-usage-${guid}\\sub`)).toBe(false);
     expect(isMaestriProbeDir('D:\\Projetos\\itracon-system')).toBe(false);
+  });
+});
+
+describe('chefe do projeto: sempre homem', () => {
+  const rooms = Array.from({ length: 60 }, (_, i) => `D:\\Projetos\\projeto-${i}`);
+
+  it('pickName com gênero só devolve nomes desse gênero (e o pool todo, sem ele, como sempre)', () => {
+    for (let i = 0; i < 200; i++) {
+      expect(pickName(`id-${i}`, new Set(), 'm').look).toBe('m');
+      expect(pickName(`id-${i}`, new Set(), 'f').look).toBe('f');
+    }
+    const looks = new Set(Array.from({ length: 200 }, (_, i) => pickName(`id-${i}`, new Set()).look));
+    expect(looks).toEqual(new Set(['f', 'm']));
+  });
+
+  it('em qualquer projeto o chefe (posição 0) é homem; os ajudantes seguem no sorteio de homem ou mulher', () => {
+    const names = new NameStore(null);
+    const helperLooks = new Set<string>();
+    for (const room of rooms) {
+      expect(names.rosterSlotName(room, 0, new Set()).look).toBe('m');
+      for (let slot = 1; slot <= 3; slot++) helperLooks.add(names.rosterSlotName(room, slot, new Set()).look);
+    }
+    expect(helperLooks).toEqual(new Set(['f', 'm']));
+  });
+
+  it('começar pelos ajudantes também deixa o chefe homem (a posição 0 nasce primeiro)', () => {
+    const names = new NameStore(null);
+    for (const room of rooms) {
+      names.rosterSlotName(room, 2, new Set());
+      expect(names.rosterPerson(room, 0)!.look).toBe('m');
+    }
+  });
+
+  it('lista gravada antes da regra, com chefe mulher: o chefe é trocado por um homem uma vez e os ajudantes ficam', () => {
+    const tmp = tempDir();
+    try {
+      const file = join(tmp.dir, 'names.json');
+      const room = 'D:\\Projetos\\itracon-system';
+      writeFileSync(file, JSON.stringify({ version: 1, names: {}, rosters: { [room]: { at: Date.now(), people: [{ name: 'Helena', look: 'f' }, { name: 'Otto', look: 'm' }, { name: 'Isabela', look: 'f' }] } } }));
+      const names = new NameStore(file);
+      names.load();
+      const chefe = names.rosterSlotName(room, 0, new Set());
+      expect(chefe.look).toBe('m');
+      expect(chefe.name).not.toBe('Helena');
+      expect(names.rosterSlotName(room, 0, new Set())).toEqual(chefe); // fica gravado
+      expect(names.rosterSlotName(room, 1, new Set()).name).toBe('Otto');
+      expect(names.rosterSlotName(room, 2, new Set()).name).toBe('Isabela');
+      names.flush();
+    } finally {
+      tmp.cleanup();
+    }
   });
 });

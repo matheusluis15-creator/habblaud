@@ -217,15 +217,20 @@ export class NameStore {
       this.rosters.set(roomId, r);
     }
     r.at = this.now();
-    while (r.people.length <= slot) {
-      const avoid = new NameSet();
-      for (const n of taken) avoid.add(n);
-      for (const n of this.reservedNames(roomId).keys()) avoid.add(n);
-      for (const p of r.people) avoid.add(p.name);
-      r.people.push(pickName(`${roomId}#${r.people.length}`, avoid));
-    }
+    // O chefe do projeto (posição 0) é sempre homem. Lista gravada antes dessa regra, com chefe mulher: troca uma vez.
+    if (r.people[0] && r.people[0].look !== 'm') r.people[0] = this.pickRosterName(roomId, 0, taken, r.people, 'm');
+    while (r.people.length <= slot) r.people.push(this.pickRosterName(roomId, r.people.length, taken, r.people, r.people.length === 0 ? 'm' : undefined));
     this.scheduleFlush();
     return { ...r.people[slot] };
+  }
+
+  /** Nome da posição `index` do projeto: livre entre os agentes (`taken`), os reservados às salas e a lista do projeto. */
+  private pickRosterName(roomId: string, index: number, taken: ReadonlySet<string>, people: readonly PersonName[], look?: PersonName['look']): PersonName {
+    const avoid = new NameSet();
+    for (const n of taken) avoid.add(n);
+    for (const n of this.reservedNames(roomId).keys()) avoid.add(n);
+    for (const p of people) avoid.add(p.name);
+    return pickName(`${roomId}#${index}`, avoid, look);
   }
 
   private scheduleFlush(): void {
