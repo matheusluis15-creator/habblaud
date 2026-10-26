@@ -338,6 +338,49 @@ describe('personagem do projeto (PUT/DELETE /api/agents/:id/character)', () => {
   });
 });
 
+describe('encerrar o expediente (POST /api/dismiss)', () => {
+  let env: Awaited<ReturnType<typeof start>>;
+  beforeEach(async () => {
+    env = await start({ terminal: true });
+  });
+  afterEach(async () => {
+    await env.close();
+    env.cleanup();
+  });
+
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    raw(env.base, '/api/dismiss', { method: 'POST', headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
+  const agentOf = async (id = '.claude:1') => (await snapshotOf(env.base)).agents.find((a) => a.id === id);
+
+  it('por agente: sai como quem saiu e a sessão continua; um segundo pedido dá 404', async () => {
+    const ok = await post({ agentId: '.claude:1' });
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body)).toEqual({ ok: true, dismissed: 1 });
+    await vi.waitFor(async () => expect((await agentOf())?.status).toBe('offline'));
+    expect(env.office.get('.claude:1')).toBeDefined();
+    expect((await post({ agentId: '.claude:1' })).status).toBe(404);
+  });
+
+  it('por sala', async () => {
+    const roomId = env.office.get('.claude:1')!.roomId;
+    expect(JSON.parse((await post({ roomId })).body)).toEqual({ ok: true, dismissed: 1 });
+  });
+
+  it('400 sem agentId nem roomId; 404 para desconhecido', async () => {
+    expect((await post({})).status).toBe(400);
+    expect((await post({ agentId: 7 })).status).toBe(400);
+    expect((await post({ agentId: 'nao-existe' })).status).toBe(404);
+  });
+
+  it('403 com Host que não é local; 405 para GET', async () => {
+    const port = new URL(env.base).port;
+    const r = await post({ agentId: '.claude:1' }, { Host: `habblaud.lan:${port}` });
+    expect(r.status).toBe(403);
+    expect(r.body).toMatch(/próprio computador/);
+    expect((await fetch(`${env.base}/api/dismiss`)).status).toBe(405);
+  });
+});
+
 describe('GET /api/mod/summary (mod do Claude Code)', () => {
   let env: Awaited<ReturnType<typeof start>>;
   const perms = new Map<string, PermissionRequestInfo>();

@@ -498,6 +498,81 @@ describe('Office', () => {
   });
 });
 
+describe('Office: encerrar o expediente (dispensar)', () => {
+  const main = (office: Office, id: string, cwd: string, now: number) => office.addMain({ id, account: 'acc', sessionId: `s-${id}`, cwd, role: 'x', startedAt: now, status: 'idle' });
+
+  it('o agente sai andando (como quem saiu), depois some com a sala; a sessão continua no escritório por dentro', () => {
+    const { office, advance, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    office.addSub({ id: 's1:x', parentId: 'acc:1', sessionId: 's1', role: 'Explore', background: true, startedAt: now() });
+    office.commit();
+    expect(office.dismiss({ agentId: 'acc:1' })).toBe(1);
+    let snap = office.commit().snapshot;
+    expect(snap.agents.map((a) => [a.id, a.status])).toEqual([
+      ['acc:1', 'offline'],
+      ['s1:x', 'done'],
+    ]);
+    advance(OFFLINE_GRACE_MS + 1);
+    office.tick();
+    snap = office.commit().snapshot;
+    expect(snap.agents).toEqual([]);
+    expect(snap.rooms).toEqual([]);
+    expect(office.has('acc:1')).toBe(true); // o registro continua: nada foi fechado
+    expect(office.get('acc:1')!.status).toBe('idle');
+  });
+
+  it('dispensar a sala leva todos os principais dela, e só os dela', () => {
+    const { office, advance, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    main(office, 'acc:2', '/p/a', now());
+    main(office, 'acc:3', '/p/b', now());
+    expect(office.dismiss({ roomId: '/p/a' })).toBe(2);
+    advance(OFFLINE_GRACE_MS + 1);
+    office.tick();
+    const snap = office.commit().snapshot;
+    expect(snap.agents.map((a) => a.id)).toEqual(['acc:3']);
+    expect(snap.rooms.map((r) => r.id)).toEqual(['/p/b']);
+  });
+
+  it('volta sozinho com atividade nova, status de trabalho ou subagente novo; o histórico da abertura e o balão sintetizado não contam', () => {
+    const { office, advance, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    const out = () => {
+      office.dismiss({ agentId: 'acc:1' });
+      advance(OFFLINE_GRACE_MS + 1);
+      office.tick();
+      return office.commit().snapshot.agents.length === 0;
+    };
+    expect(out()).toBe(true);
+    office.addActivity('acc:1', act('velha', now()), true, { feed: false });
+    office.addActivity('acc:1', act('balao', now()), true, { filler: true });
+    expect(office.commit().snapshot.agents).toEqual([]);
+    office.addActivity('acc:1', act('nova', now()), true);
+    expect(office.commit().snapshot.agents.map((a) => a.status)).toEqual(['idle']);
+
+    expect(out()).toBe(true);
+    office.setStatus('acc:1', 'working');
+    expect(office.commit().snapshot.agents.map((a) => a.status)).toEqual(['working']);
+
+    office.setStatus('acc:1', 'idle');
+    expect(out()).toBe(true);
+    office.addSub({ id: 's1:y', parentId: 'acc:1', sessionId: 's1', role: 'Plan', background: true, startedAt: now() });
+    expect(office.commit().snapshot.agents).toHaveLength(2);
+  });
+
+  it('mesmo status repetido não traz de volta; já dispensado, ou subagente/inexistente, não conta', () => {
+    const { office, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    office.addSub({ id: 's1:x', parentId: 'acc:1', sessionId: 's1', role: 'Explore', background: true, startedAt: now() });
+    expect(office.dismiss({ agentId: 's1:x' })).toBe(0);
+    expect(office.dismiss({ agentId: 'nao-existe' })).toBe(0);
+    expect(office.dismiss({ agentId: 'acc:1' })).toBe(1);
+    expect(office.dismiss({ agentId: 'acc:1' })).toBe(0);
+    office.setStatus('acc:1', 'idle');
+    expect(office.commit().snapshot.agents.map((a) => a.status)).toEqual(['offline', 'done']);
+  });
+});
+
 describe('Office: personagem do projeto', () => {
   const main = (id: string, sessionId: string, cwd: string, now: number) =>
     ({ id, account: 'acc', sessionId, cwd, role: 'Agente principal', startedAt: now, status: 'working' }) as const;

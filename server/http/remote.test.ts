@@ -495,6 +495,7 @@ describe('porta remota', () => {
     for (const [path, body] of [
       ['/api/messages', { agentId: 'x', text: 'oi' }],
       ['/api/rooms/rename', { id: 'r', name: 'n' }],
+      ['/api/dismiss', { agentId: 'x' }],
     ] as const) {
       const r = await request(h.remoteBase, path, { method: 'POST', headers, body });
       expect(r.status, path).toBe(403);

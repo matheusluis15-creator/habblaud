@@ -40,6 +40,7 @@ import {
 } from './model';
 import { access } from '../net/access';
 import { PermissionCard } from './permission';
+import { canDismissAgent, canDismissRoom, dismissRequest } from './dismiss';
 import { canRenameRoom } from './roomrename';
 import { accountChipLabel, accountProvider, CODEX_LIVE_HINT, codexApprovalLabel, providerOf } from './provider';
 import { ptyControllable } from './ptyapi';
@@ -214,6 +215,8 @@ class AgentView {
   private statusText: HTMLElement;
   private statusSince: HTMLElement;
   private followBtn: HTMLButtonElement;
+  private dismissBtn: HTMLButtonElement;
+  private dismissMsg: HTMLElement;
   private termBtn: HTMLButtonElement;
   private termLabel: HTMLElement;
   /** Por que o terminal não abre: no celular não há hover para ler o title, então o toque mostra o motivo aqui. */
@@ -299,11 +302,20 @@ class AgentView {
     const centerBtn = h('button', { class: 'ui-btn', type: 'button', title: tr('Levar a câmera até o agente'), on: { click: () => ctx.focusSelection() } });
     centerBtn.innerHTML = ICONS.center;
     centerBtn.append(h('span', { text: tr('Centralizar') }));
+    this.dismissBtn = h('button', {
+      class: 'ui-btn',
+      type: 'button',
+      text: tr('Encerrar expediente'),
+      title: tr('Manda o agente embora do escritório e apaga a luz da sala, sem fechar a sessão. Ele volta sozinho quando fizer algo de novo.'),
+      hidden: true,
+      on: { click: () => void this.dismiss() },
+    });
+    this.dismissMsg = h('p', { class: 'ui-actions__msg is-error', role: 'status', hidden: true });
     const statusRow = h(
       'div',
       { class: 'ui-status' },
       h('span', { class: 'ui-status__label' }, this.dot, this.statusText, this.statusSince),
-      h('span', { class: 'ui-status__actions' }, this.followBtn, centerBtn),
+      h('span', { class: 'ui-status__actions' }, this.followBtn, centerBtn, this.dismissBtn),
     );
 
     // Terminal: a conversa da sessão como o Claude Code mostra, ao vivo (só com acesso local).
@@ -411,6 +423,7 @@ class AgentView {
       this.title,
       this.gone,
       statusRow,
+      this.dismissMsg,
       this.termBtn,
       this.termWhy,
       this.alert,
@@ -435,6 +448,7 @@ class AgentView {
   open(id: string): void {
     if (this.id === id) return;
     this.character.open(id);
+    setHidden(this.dismissMsg, true);
     this.id = id;
     this.last = null;
     this.history = [];
@@ -521,6 +535,17 @@ class AgentView {
     this.ctx.invalidate();
   }
 
+  /** "Encerrar expediente": o agente vai embora do escritório; a sessão dele continua aberta. */
+  private async dismiss(): Promise<void> {
+    if (!this.id) return;
+    setHidden(this.dismissMsg, true);
+    const error = await dismissRequest({ agentId: this.id });
+    if (error) {
+      setText(this.dismissMsg, error);
+      setHidden(this.dismissMsg, false);
+    } else this.ctx.announce(tr('Expediente encerrado.'));
+  }
+
   render(): void {
     const live = this.ctx.agent(this.id);
     if (live) this.last = live;
@@ -566,6 +591,7 @@ class AgentView {
     setAttr(this.followBtn, 'aria-pressed', String(following));
     this.followBtn.classList.toggle('is-on', following);
     this.renderTerminalButton(!!live);
+    setHidden(this.dismissBtn, !canDismissAgent(this.ctx, a, !!live));
 
     // Alerta.
     const waiting = a.status === 'waiting' && !!live;
@@ -814,6 +840,7 @@ class RoomView {
   private feed: KeyedList<FeedItem>;
   private feedSec: ReturnType<typeof section>;
   private newBtn: HTMLButtonElement;
+  private dismissBtn: HTMLButtonElement;
   private newMsg: HTMLElement;
 
   constructor(
@@ -822,6 +849,14 @@ class RoomView {
   ) {
     this.newBtn = h('button', { class: 'ui-btn', type: 'button', text: tr('Nova sessão'), title: tr('Abre um Claude Code novo nesta pasta, num terminal interativo'), on: { click: () => this.newSession() } });
     this.newMsg = h('p', { class: 'ui-actions__msg is-error', role: 'status', hidden: true });
+    this.dismissBtn = h('button', {
+      class: 'ui-btn',
+      type: 'button',
+      text: tr('Encerrar expediente'),
+      title: tr('Manda todos os agentes da sala embora do escritório e apaga a luz, sem fechar as sessões. Eles voltam sozinhos quando fizerem algo de novo.'),
+      hidden: true,
+      on: { click: () => void this.dismissRoom() },
+    });
     this.swatch = h('span', { class: 'ui-room-hero__swatch', attrs: { 'aria-hidden': 'true' } });
     this.name = h('h2', { class: 'ui-hero__name' });
     // Lápis: o mesmo campo do botão direito na sala (ui/roomrename.ts), aberto embaixo do nome.
@@ -881,7 +916,7 @@ class RoomView {
         h('div', { class: 'ui-hero__text' }, h('div', { class: 'ui-room-hero__title' }, this.name, this.renameBtn), h('span', { class: 'ui-copy-row' }, this.path, copyButton(() => this.last?.path ?? '', tr('Copiar caminho')))),
       ),
       this.gone,
-      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn)),
+      h('div', { class: 'ui-status' }, accsEl, h('span', { class: 'ui-status__actions' }, this.newBtn, centerBtn, this.dismissBtn)),
       this.newMsg,
       this.agentsSec.el,
       this.tasksSec.el,
@@ -891,6 +926,17 @@ class RoomView {
 
   get roomId(): string {
     return this.id;
+  }
+
+  /** "Encerrar expediente" da sala: todos os agentes principais dela vão embora; as sessões continuam abertas. */
+  private async dismissRoom(): Promise<void> {
+    if (!this.id) return;
+    setHidden(this.newMsg, true);
+    const error = await dismissRequest({ roomId: this.id });
+    if (error) {
+      setText(this.newMsg, error);
+      setHidden(this.newMsg, false);
+    } else this.ctx.announce(tr('Expediente encerrado.'));
   }
 
   /** Sessão nova na pasta da sala, na conta de quem estiver nela (ou na padrão). */
@@ -908,6 +954,7 @@ class RoomView {
 
   open(id: string): void {
     if (this.id === id) return;
+    setHidden(this.newMsg, true);
     this.id = id;
     this.last = null;
     this.agents.clear();
@@ -934,6 +981,7 @@ class RoomView {
 
     const snap = this.ctx.store.snapshot;
     const agents = (snap?.agents ?? []).filter((a) => a.roomId === r.id);
+    setHidden(this.dismissBtn, !live || !canDismissRoom(this.ctx, r.id, agents));
     this.accs.sync(accountsOf(agents, snap?.accounts ?? []));
     const ordered = sortByUrgency(agents);
     setText(this.agentsSec.extra, agents.length ? String(agents.length) : '');

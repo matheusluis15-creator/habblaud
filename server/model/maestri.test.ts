@@ -246,6 +246,21 @@ describe('Maestri: projetos', () => {
       ]);
     });
 
+    it('dispensar o agente (encerrar o expediente): a sala do workspace fica de luz apagada; a de fora do Maestri some', () => {
+      const { office } = make();
+      const solta = join(tmp.dir, 'projetos', 'telvan');
+      arrive(office, 'a:chefe', 's-chefe', cernon);
+      arrive(office, 'a:solto', 's-solto', solta);
+      office.dismiss({ roomId: cernon });
+      office.dismiss({ roomId: solta });
+      clock += 60_000;
+      office.tick();
+      const snap = office.commit().snapshot;
+      expect(snap.agents).toHaveLength(0);
+      expect(snap.rooms.map((r) => r.name).sort()).toEqual(['Arquitetura Habblaud', 'Cernon']);
+      expect(snap.rooms.every((r) => r.pinned === true)).toBe(true);
+    });
+
     it('a sala fixa continua quando o último agente sai; sala de fora do Maestri some', () => {
       const { office } = make();
       const solta = join(tmp.dir, 'projetos', 'telvan');

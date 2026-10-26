@@ -679,6 +679,24 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           .catch((err) => fail(res, err));
       return true;
     }
+    if (path === '/api/dismiss') {
+      // "Encerrar o expediente" de um agente ou de uma sala: a mesma trava do personagem (bind local + Host local).
+      if (method !== 'POST') methodNotAllowed(res, 'POST');
+      else if (!deps.terminal) sendJson(res, 403, { error: tr('dispensar agentes desligado: só funciona com o Habblaud acessível apenas pelo próprio computador') });
+      else if (!trusted(req)) sendJson(res, 403, { error: denied(req, tr('dispensar agentes só pelo próprio computador (http://localhost)')) });
+      else
+        readJson(req)
+          .then((body) => {
+            const b = body as { agentId?: unknown; roomId?: unknown };
+            const target = typeof b?.agentId === 'string' ? { agentId: b.agentId } : typeof b?.roomId === 'string' ? { roomId: b.roomId } : undefined;
+            if (!target) throw new HttpError(400, tr('esperado {agentId} ou {roomId}'));
+            const dismissed = office.dismiss(target);
+            if (!dismissed) throw new HttpError(404, tr('nada para dispensar: agente ou sala não encontrado, ou já dispensado'));
+            sendJson(res, 200, { ok: true, dismissed });
+          })
+          .catch((err) => fail(res, err));
+      return true;
+    }
     if (path === '/api/stats' || path.startsWith('/api/stats/')) {
       handleStatsRoute(req, res, url, deps.stats, sendJson);
       return true;

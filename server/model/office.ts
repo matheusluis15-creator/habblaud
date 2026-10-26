@@ -131,6 +131,10 @@ interface AgentRecord {
   info: AgentInfo;
   history: Activity[];
   removeAt?: number;
+  /** "Encerrar o expediente": o agente (e os ajudantes dele) sai do escritório sem fechar a sessão; volta ao fazer algo. */
+  dismissedAt?: number;
+  /** Já passou o tempo de sair andando: o snapshot deixa de trazer o agente. */
+  dismissHidden?: boolean;
   /** Início do turno atual (para "Concluiu em X"). */
   turnStart?: number;
   /** Atividade "Concluiu" sintetizada pela mudança de status (substituída pela do transcript, se vier). */
@@ -314,6 +318,7 @@ export class Office {
     if (existing) {
       // Sessão que voltou durante o período de graça.
       delete existing.removeAt;
+      this.revive(p.id);
       this.setStatus(p.id, p.status, p.waitingFor);
       return;
     }
@@ -390,6 +395,8 @@ export class Office {
     if (prev !== status) {
       info.status = status;
       info.statusSince = now;
+      // Voltou a mexer (ou a precisar de você): quem foi dispensado volta ao escritório.
+      if (status !== 'idle' && status !== 'offline' && status !== 'done') this.revive(id);
     }
     if (reason) info.waitingFor = reason;
     else delete info.waitingFor;
@@ -576,11 +583,45 @@ export class Office {
     this.markDirty();
   }
 
+  /**
+   * "Encerrar o expediente": tira do escritório o agente principal `agentId`, ou todos os da sala `roomId`, com os
+   * ajudantes. A sessão continua aberta (nada é fechado): eles saem andando e a sala apaga a luz. Voltam sozinhos
+   * quando fizerem algo de novo (instrução nova, atividade, pedido de permissão). Devolve quantos principais saíram.
+   */
+  dismiss(target: { agentId: string } | { roomId: string }): number {
+    const now = this.now();
+    const mains = [...this.agents.values()].filter((r) => {
+      if (r.info.kind !== 'main' || r.removeAt !== undefined || r.dismissedAt !== undefined) return false;
+      return 'agentId' in target ? r.info.id === target.agentId : r.info.roomId === target.roomId;
+    });
+    for (const main of mains) {
+      for (const rec of [main, ...this.descendants(main.info.id)]) {
+        rec.dismissedAt = now;
+        delete rec.dismissHidden;
+      }
+    }
+    if (mains.length) this.markDirty();
+    return mains.length;
+  }
+
+  /** Quem foi dispensado volta (o principal e os ajudantes dele). Sem efeito para quem não foi. */
+  private revive(id: string): void {
+    let root = this.agents.get(id);
+    while (root?.info.parentId) root = this.agents.get(root.info.parentId);
+    if (!root || root.dismissedAt === undefined) return;
+    for (const rec of [root, ...this.descendants(root.info.id)]) {
+      delete rec.dismissedAt;
+      delete rec.dismissHidden;
+    }
+    this.markDirty();
+  }
+
   // ---------------------------------------------------------------- subagentes
 
   addSub(p: SubInput): boolean {
     const parent = this.agents.get(p.parentId);
     if (!parent) return false;
+    if (!this.booting) this.revive(p.parentId);
     const now = this.now();
     const existing = this.agents.get(p.id);
     if (existing) {
@@ -705,6 +746,8 @@ export class Office {
     }
     // Releitura de um transcript regravado: não duplica o que já está no histórico.
     if (info.recent.some((a) => a.id === activity.id)) return;
+    // Atividade nova de verdade (não o histórico da abertura nem o balão sintetizado): quem foi dispensado volta.
+    if (!opts.filler && opts.feed !== false && !this.booting) this.revive(id);
     if (activity.kind !== 'done') delete rec.synthDone;
     info.recent = [...info.recent, activity].slice(-RECENT_LIMIT);
     rec.history.push(activity);
@@ -924,6 +967,11 @@ export class Office {
         this.agents.delete(id);
         removed = true;
       }
+      // Dispensado: sai andando pelo período de graça (aparece como quem saiu) e depois deixa de constar.
+      if (rec.dismissedAt !== undefined && !rec.dismissHidden && now >= rec.dismissedAt + OFFLINE_GRACE_MS) {
+        rec.dismissHidden = true;
+        this.markDirty();
+      }
     }
     // festa acabou / alarme expirou: o snapshot sai sem o efeito
     if (this.effects.prune(now)) this.markDirty();
@@ -1002,7 +1050,24 @@ export class Office {
       if (effect) room.effect = { ...effect };
     }
     const perms = this.deps.permissions?.();
-    const real = [...this.agents.values()].map((r) => applyPermission(cloneAgent(r.info), perms?.get(r.info.id)));
+    const recs = [...this.agents.values()];
+    const real = recs
+      .filter((r) => !r.dismissHidden)
+      .map((r) => {
+        const a = applyPermission(cloneAgent(r.info), perms?.get(r.info.id));
+        // Dispensado, ainda saindo: aparece como quem saiu (a mesma animação de quem encerra a sessão).
+        if (r.dismissedAt !== undefined) {
+          a.status = a.kind === 'main' ? 'offline' : 'done';
+          delete a.waitingFor;
+          delete a.shells;
+          delete a.permission;
+        }
+        return a;
+      });
+    // Sala sem luz acesa nem agente que sobrou: se só tinha dispensados e não é de um workspace, nem aparece.
+    const dismissedRooms = new Set(recs.filter((r) => r.dismissHidden).map((r) => r.info.roomId));
+    const stillThere = new Set(real.map((a) => a.roomId));
+    const roomsShown = rooms.filter((r) => r.pinned || !dismissedRooms.has(r.id) || stillThere.has(r.id));
     const reach = this.deps.messages?.();
     // Mensagens pelo escritório: principais presentes cuja sessão está com o plugin conectado. No demo quem decide é
     // o simulador; com o recurso desligado, ninguém recebe.
@@ -1019,7 +1084,7 @@ export class Office {
     return {
       rev: this.rev,
       serverTime: now,
-      rooms,
+      rooms: roomsShown,
       agents: [...real, ...demoAgents].map(trim),
       accounts: [...this.deps.accounts(sessions), ...(this.demoSnap?.accounts ?? [])],
       ...(ptys ? { ptys: ptys.list } : {}),

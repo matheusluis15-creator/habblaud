@@ -43,6 +43,12 @@ do meio (0.**3**.0).
   `HABBLAUD_ANTIGRAVITY_DIR` troca a pasta do CLI (padrão `~/.gemini/antigravity-cli`). Ficam de fora por enquanto:
   detectar "esperando permissão" (o formato ainda não foi visto), o histórico de sessões antigas e o terminal do
   agente.
+- **Encerrar o expediente.** Um botão "Encerrar expediente" no painel do agente e no da sala manda o agente (ou todos
+  os agentes principais da sala, com os ajudantes) embora do escritório, sem fechar a sessão nem o terminal: eles saem
+  andando como quem encerrou a sessão e a sala apaga a luz (as dos workspaces do Maestri ficam vazias; as outras
+  somem). Voltam sozinhos quando fizerem algo de novo (instrução nova, atividade, pedido de permissão, ajudante
+  novo). Só pelo próprio computador, como o editor de personagem (`POST /api/dismiss`); o estado vale até reiniciar o
+  Habblaud.
 - **Lista de tarefas do agente do Antigravity.** Quando o `agy` mantém um `task.md` na pasta da conversa
   (`brain/<conversa>/task.md`, com `[ ]` a fazer, `[/]` em andamento e `[x]` pronta, itens aninhados incluídos), o
   painel do agente mostra essas tarefas e acompanha as mudanças do arquivo. Só leitura; até 40 itens.
