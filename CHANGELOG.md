@@ -12,6 +12,9 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Aparência presa ao nome.** Uniforme, cabelo e cor do personagem vinham do id do processo e mudavam toda vez que
+  o terminal era reaberto, mesmo com o nome fixo. Agora saem do nome: quem tem o mesmo nome tem sempre o mesmo visual
+  (agentes e ajudantes). Quem foi escolhido no editor de personagem continua como foi salvo.
 - **Uma sala por workspace do Maestri, com nomes fixos.** O Habblaud lê os workspaces do Maestri (`~/.maestri`, só
   leitura) e junta na mesma sala o Maestro e os agentes que ele recruta, mesmo que rodem em outro terminal ou numa
   worktree do repositório. A sala ganha o nome do workspace (um apelido em `rooms.json` continua valendo). O chefe

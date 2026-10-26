@@ -177,6 +177,11 @@ function isOpenQuestion(a: Activity | undefined): boolean {
   return a?.kind === 'ask' && a.text !== SPECIAL.answered().text;
 }
 
+/** Aparência (uniforme, cabelo...) presa ao nome: o mesmo nome tem sempre o mesmo visual, em qualquer processo. */
+function nameSeed(name: string): number {
+  return hash32(`nome:${nameKey(name)}`);
+}
+
 function zeroStats(): AgentStats {
   return { toolCalls: 0, tokensIn: 0, tokensOut: 0, subagents: 0 };
 }
@@ -347,7 +352,7 @@ export class Office {
       lastEventAt: p.startedAt,
       statusSince: now,
       stats: zeroStats(),
-      seed: chosen?.seed ?? hash32(p.id),
+      seed: chosen?.seed ?? nameSeed(person.name),
     };
     if (p.provider && p.provider !== 'claude') info.provider = p.provider;
     if (chosen) {
@@ -646,7 +651,7 @@ export class Office {
       lastEventAt: p.startedAt,
       statusSince: now,
       stats: zeroStats(),
-      seed: hash32(p.id),
+      seed: nameSeed(person.name),
     };
     if (parent.info.provider) info.provider = parent.info.provider;
     if (p.title) info.title = p.title;
@@ -896,7 +901,7 @@ export class Office {
       const person = this.deps.names.assign(info.sessionId, this.takenNames(id));
       info.name = person.name;
       info.look = person.look;
-      info.seed = hash32(id);
+      info.seed = nameSeed(person.name);
       delete info.parts;
       delete info.custom;
     }

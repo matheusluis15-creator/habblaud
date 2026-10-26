@@ -13,6 +13,8 @@ import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 
 setQuiet(true);
 
+const nameSeed = (name: string): number => hash32(`nome:${nameKey(name)}`);
+
 describe('SlotAllocator', () => {
   it('menor slot livre, estável enquanto a sala existe', () => {
     const s = new SlotAllocator(30_000);
@@ -578,6 +580,18 @@ describe('Office: personagem do projeto', () => {
     ({ id, account: 'acc', sessionId, cwd, role: 'Agente principal', startedAt: now, status: 'working' }) as const;
   const parts = { skin: '#5a3623', hairStyle: 'bob' } as const;
 
+  it('a aparência segue o nome: a mesma sessão em outro processo (id novo) volta igual', () => {
+    const first = makeOffice();
+    first.office.addMain(main('acc:1', 's1', '/p/api', first.now()));
+    const a = first.office.get('acc:1')!;
+    const second = makeOffice(first.names);
+    second.office.addMain(main('acc:99', 's1', '/p/api', second.now()));
+    const b = second.office.get('acc:99')!;
+    expect(b.name).toBe(a.name);
+    expect(b.seed).toBe(a.seed);
+    expect(a.seed).toBe(nameSeed(a.name));
+  });
+
   it('setCharacter grava para a sala, aplica na hora e avisa; a próxima sessão na sala nasce com ele', () => {
     const { office, names, now } = makeOffice();
     office.addMain(main('acc:1', 's1', '/p/api/', now()));
@@ -611,7 +625,7 @@ describe('Office: personagem do projeto', () => {
     expect(b.name).not.toBe('Zé Backend');
     expect(b.custom).toBeUndefined();
     expect(b.parts).toBeUndefined();
-    expect(b.seed).toBe(hash32('acc:2'));
+    expect(b.seed).toBe(nameSeed(b.name));
   });
 
   it('nome escolhido fica reservado: o sorteio não o dá a outra sessão (nem o nome guardado dela, nem com outra caixa)', () => {
@@ -680,7 +694,7 @@ describe('Office: personagem do projeto', () => {
     office.setCharacter('acc:1', { name: 'Zé', seed: 9, parts });
     expect(office.resetCharacter('acc:1')).toBe('ok');
     const a = office.get('acc:1')!;
-    expect(a).toMatchObject({ ...drawn, seed: hash32('acc:1') });
+    expect(a).toMatchObject({ ...drawn, seed: nameSeed(drawn.name) });
     expect(a.parts).toBeUndefined();
     expect(a.custom).toBeUndefined();
     expect(names.character('/p/api')).toBeUndefined();
@@ -721,7 +735,7 @@ describe('Office: personagem do projeto', () => {
         const after = restart(names, file);
         after.office.addMain(main('acc:2', 's2', '/p/api', after.now()));
         after.office.addMain(main('acc:1', 's1', '/p/api', after.now()));
-        expect(after.office.get('acc:2')).toMatchObject({ name: drawn, seed: hash32('acc:2') });
+        expect(after.office.get('acc:2')).toMatchObject({ name: drawn, seed: nameSeed(drawn) });
         expect(after.office.get('acc:2')!.custom).toBeUndefined();
         expect(after.office.get('acc:1')).toMatchObject({ name: 'Zé Backend', seed: 42, parts, custom: true });
         expect(after.names.character('/p/api')?.owner).toBe('s1');
@@ -741,7 +755,7 @@ describe('Office: personagem do projeto', () => {
         office.tick();
         const after = restart(names, file);
         after.office.addMain(main('acc:2', 's2', '/p/api', after.now()));
-        expect(after.office.get('acc:2')).toMatchObject({ name: drawn, seed: hash32('acc:2') });
+        expect(after.office.get('acc:2')).toMatchObject({ name: drawn, seed: nameSeed(drawn) });
         expect(after.office.get('acc:2')!.custom).toBeUndefined();
         expect(after.names.character('/p/api')?.owner).toBe('s1');
         after.names.flush();
