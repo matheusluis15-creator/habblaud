@@ -12,6 +12,11 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Avatares sem moldura.** Os bonequinhos da lista, das notificações e do painel aparecem sem a caixa colorida
+  de fundo (que na conta do Claude virava um quadrado marrom).
+- **Salas fixas no mesmo lugar.** O lugar de cada sala dos workspaces do Maestri no prédio ficava só na memória e
+  era sorteado pela ordem de chegada, então podia mudar depois de um reinício. Agora é gravado em `room-slots.json`
+  (na pasta de dados): a sala volta ao seu lugar e as outras salas desviam dele.
 - **Aparência presa ao nome.** Uniforme, cabelo e cor do personagem vinham do id do processo e mudavam toda vez que
   o terminal era reaberto, mesmo com o nome fixo. Agora saem do nome: quem tem o mesmo nome tem sempre o mesmo visual
   (agentes e ajudantes). Quem foi escolhido no editor de personagem continua como foi salvo.

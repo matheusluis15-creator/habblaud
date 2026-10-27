@@ -8,6 +8,7 @@ import { NAME_POOL } from '../../shared/names';
 import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
 import { NameStore } from './names';
+import { RoomSlotStore } from './room-slots';
 import { DONE_GRACE_MS, Office, OFFLINE_GRACE_MS, SNAPSHOT_RECENT } from './office';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 
@@ -32,6 +33,39 @@ describe('SlotAllocator', () => {
     expect(s.slotOf('c')).toBe(2);
     s.sync(['b', 'c', 'd'], 31_000);
     expect(s.slotOf('d')).toBe(0);
+  });
+
+  it('lugar lembrado: a sala fixa volta ao seu lugar, mesmo chegando em outra ordem', () => {
+    const first = new SlotAllocator(30_000);
+    first.sync(['a', 'b', 'c'], 0);
+    expect(first.remember(['a', 'b', 'c'])).toBe(true);
+    expect(first.remember(['a', 'b', 'c'])).toBe(false);
+    const after = new SlotAllocator(30_000, first.remembered());
+    after.sync(['c', 'x', 'a'], 0); // x (sem lugar guardado) chega antes de b e não toma o lugar dele
+    expect(['a', 'c', 'x'].map((id) => after.slotOf(id))).toEqual([0, 2, 3]);
+    after.sync(['c', 'x', 'a', 'b'], 1);
+    expect(after.slotOf('b')).toBe(1);
+  });
+
+  it('forget libera o lugar guardado', () => {
+    const s = new SlotAllocator(30_000);
+    s.sync(['a', 'b'], 0);
+    s.remember(['a', 'b']);
+    expect(s.forget('a')).toBe(true);
+    expect([...s.remembered().keys()]).toEqual(['b']);
+  });
+});
+
+describe('RoomSlotStore', () => {
+  it('grava e relê; ignora lugar repetido ou fora do formato', () => {
+    const tmp = tempDir();
+    const file = join(tmp.dir, 'room-slots.json');
+    new RoomSlotStore(file).save(new Map([['a', 2], ['b', 0]]));
+    expect([...new RoomSlotStore(file).load()]).toEqual([['a', 2], ['b', 0]]);
+    writeFileSync(file, JSON.stringify({ slots: { a: 1, b: 1, c: -1, d: 'x', e: 4 } }));
+    expect([...new RoomSlotStore(file).load()]).toEqual([['a', 1], ['e', 4]]);
+    expect(new RoomSlotStore(join(tmp.dir, 'nada.json')).load().size).toBe(0);
+    tmp.cleanup();
   });
 });
 

@@ -33,6 +33,7 @@ import { applyPermission } from '../permissions/registry';
 import { isMaestriProbeDir, type MaestriWorkspaces } from './maestri';
 import { NameSet, type NameStore, type StoredCharacter } from './names';
 import { pathKey } from './room-aliases';
+import type { RoomSlotStore } from './room-slots';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 import { tr } from '../../shared/i18n';
 import type { WorldMeta } from '../../shared/world/api';
@@ -59,6 +60,8 @@ export interface OfficeDeps {
   names: NameStore;
   /** Nome escolhido pelo usuário para a sala da pasta (model/room-aliases.ts), se houver. */
   roomAlias?: (path: string) => string | undefined;
+  /** Onde guardar o lugar das salas fixas entre reinícios (model/room-slots.ts). Ausente = só em memória. */
+  roomSlots?: RoomSlotStore;
   /**
    * Workspaces do Maestri (model/maestri.ts): quem trabalha numa pasta do projeto (inclusive worktrees) senta na sala
    * dele, e os agentes dessa sala recebem nomes fixos do projeto. Ausente = uma sala por pasta, como antes.
@@ -199,7 +202,7 @@ export class Office {
   private agents = new Map<string, AgentRecord>();
   /** `pinned`: sala de um workspace do Maestri, que fica mesmo sem agente (ver syncPinnedRooms). */
   private rooms = new Map<string, { path: string; createdAt: number; pinned?: boolean }>();
-  private slots = new SlotAllocator(SLOT_COOLDOWN_MS);
+  private slots: SlotAllocator;
   private roomNames = new Map<string, string>();
   private feed: FeedItem[] = [];
   private pendingFeed: FeedItem[] = [];
@@ -222,6 +225,7 @@ export class Office {
 
   constructor(private readonly deps: OfficeDeps) {
     this.now = deps.now ?? Date.now;
+    this.slots = new SlotAllocator(SLOT_COOLDOWN_MS, deps.roomSlots?.load());
     this.syncPinnedRooms();
   }
 
@@ -1007,6 +1011,7 @@ export class Office {
     for (const [id, room] of [...this.rooms]) {
       if (!room.pinned || want.has(id)) continue;
       room.pinned = false; // o workspace saiu do Maestri: a sala volta a valer só com agente
+      if (this.slots.forget(id)) this.deps.roomSlots?.save(this.slots.remembered());
       if (!occupied.has(id)) {
         this.rooms.delete(id);
         changed = true;
@@ -1038,6 +1043,8 @@ export class Office {
     const entries = new Map(this.rooms);
     for (const r of this.demoSnap?.rooms ?? []) entries.set(r.id, { path: r.path, createdAt: r.createdAt });
     this.slots.sync(entries.keys(), now);
+    const pinnedIds = [...this.rooms].filter(([, r]) => r.pinned).map(([id]) => id);
+    if (this.slots.remember(pinnedIds)) this.deps.roomSlots?.save(this.slots.remembered());
     const rooms: RoomInfo[] = [...entries]
       .map(([id, r]) => ({
         id,

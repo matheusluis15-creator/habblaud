@@ -1808,6 +1808,7 @@ export const EN: Readonly<Record<string, string>> = {
 
   // server/model/room-aliases.ts
   "rooms.json ilegível ({0}); sem nomes de sala personalizados.": "rooms.json unreadable ({0}); no custom room names.",
+  "room-slots.json ilegível ({0}); as salas escolhem o lugar de novo.": "room-slots.json unreadable ({0}); rooms pick their spot again.",
   "Não consegui ler os workspaces do Maestri em {0} ({1}); as salas ficam por pasta.": "Could not read the Maestri workspaces in {0} ({1}); rooms stay per folder.",
   "medição do Maestri": "Maestri measurement",
   "ao vivo (status line do Antigravity)": "live (Antigravity status line)",

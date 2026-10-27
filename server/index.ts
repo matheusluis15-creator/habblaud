@@ -25,6 +25,7 @@ import { MaestriWorkspaces } from './model/maestri';
 import { NameStore } from './model/names';
 import { Office } from './model/office';
 import { RoomAliases } from './model/room-aliases';
+import { RoomSlotStore } from './model/room-slots';
 import { createPtyRoutes } from './http/pty';
 import { claudeBinFrom, isExecutableFile, loadPty, PtyManager, type ScreenFactory, type SpawnPty } from './pty/manager';
 import { loadHeadlessScreen } from './pty/screen';
@@ -127,6 +128,7 @@ const maestriUsage = maestriDir ? new MaestriUsageSource({ accounts, file: join(
 const office = new Office({
   names,
   roomAlias: (path) => roomAliases.get(path),
+  roomSlots: new RoomSlotStore(join(config.dataDir, 'room-slots.json')),
   maestri,
   version: config.version,
   // No modo dev o Vite serve o cliente direto do código-fonte: não há build para comparar.

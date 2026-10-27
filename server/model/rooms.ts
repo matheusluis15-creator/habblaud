@@ -50,7 +50,15 @@ export class SlotAllocator {
   private slots = new Map<string, number>();
   private freedAt = new Map<number, number>();
 
-  constructor(private readonly cooldownMs = 30_000) {}
+  /** Lugar de cada sala fixa, lembrado entre reinícios: a sala volta ao mesmo lugar e as outras desviam dele. */
+  private preferred = new Map<string, number>();
+
+  constructor(
+    private readonly cooldownMs = 30_000,
+    preferred: ReadonlyMap<string, number> = new Map(),
+  ) {
+    this.preferred = new Map(preferred);
+  }
 
   /** Ajusta as alocações ao conjunto atual de salas. Devolve true se algo mudou. */
   sync(ids: Iterable<string>, now: number): boolean {
@@ -64,7 +72,11 @@ export class SlotAllocator {
     }
     for (const id of live) {
       if (this.slots.has(id)) continue;
-      this.slots.set(id, this.firstFree(now));
+      const want = this.preferred.get(id);
+      if (want !== undefined && ![...this.slots.values()].includes(want)) {
+        this.freedAt.delete(want);
+        this.slots.set(id, want);
+      } else this.slots.set(id, this.firstFree(now, id));
       changed = true;
     }
     return changed;
@@ -74,8 +86,31 @@ export class SlotAllocator {
     return this.slots.get(id);
   }
 
-  private firstFree(now: number): number {
+  /** Guarda o lugar atual de `ids` (salas fixas). Devolve true se a lista lembrada mudou. */
+  remember(ids: Iterable<string>): boolean {
+    let changed = false;
+    for (const id of ids) {
+      const slot = this.slots.get(id);
+      if (slot === undefined || this.preferred.get(id) === slot) continue;
+      this.preferred.set(id, slot);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** Esquece o lugar de `id` (a sala deixou de ser fixa). */
+  forget(id: string): boolean {
+    return this.preferred.delete(id);
+  }
+
+  remembered(): ReadonlyMap<string, number> {
+    return this.preferred;
+  }
+
+  private firstFree(now: number, forId?: string): number {
     const used = new Set(this.slots.values());
+    // Lugares guardados para outras salas ficam reservados, mesmo que elas ainda não tenham chegado.
+    for (const [id, slot] of this.preferred) if (id !== forId) used.add(slot);
     for (let slot = 0; ; slot++) {
       if (used.has(slot)) continue;
       const freed = this.freedAt.get(slot);
