@@ -9,7 +9,7 @@ import { setQuiet } from '../log';
 import { tempDir } from '../test/fixtures';
 import { NameStore } from './names';
 import { RoomSlotStore } from './room-slots';
-import { DONE_GRACE_MS, Office, OFFLINE_GRACE_MS, SNAPSHOT_RECENT } from './office';
+import { DISMISS_QUIET_MS, DONE_GRACE_MS, Office, OFFLINE_GRACE_MS, SNAPSHOT_RECENT } from './office';
 import { normalizeCwd, roomDisplayNames, SlotAllocator } from './rooms';
 
 setQuiet(true);
@@ -594,6 +594,37 @@ describe('Office: encerrar o expediente (dispensar)', () => {
     expect(out()).toBe(true);
     office.addSub({ id: 's1:y', parentId: 'acc:1', sessionId: 's1', role: 'Plan', background: true, startedAt: now() });
     expect(office.commit().snapshot.agents).toHaveLength(2);
+  });
+
+  it('dispensado no meio de um turno: a atividade desse turno não o traz de volta, o próximo turno sim', () => {
+    const { office, advance, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    office.setStatus('acc:1', 'working');
+    expect(office.dismiss({ agentId: 'acc:1' })).toBe(1);
+    office.addActivity('acc:1', act('ferramenta 1', now()), true);
+    office.setStatus('acc:1', 'shell');
+    office.addActivity('acc:1', act('ferramenta 2', now()), true);
+    office.addSub({ id: 's1:x', parentId: 'acc:1', sessionId: 's1', role: 'Explore', background: true, startedAt: now() });
+    advance(OFFLINE_GRACE_MS + 1);
+    office.tick();
+    expect(office.commit().snapshot.agents).toEqual([]);
+    // O turno acaba; os últimos eventos dele ainda não contam.
+    office.setStatus('acc:1', 'idle');
+    office.addActivity('acc:1', act('concluiu', now()), true);
+    expect(office.commit().snapshot.agents).toEqual([]);
+    // Depois da folga, atividade nova (turno novo) traz de volta.
+    advance(DISMISS_QUIET_MS + 1);
+    office.setStatus('acc:1', 'working');
+    expect(office.commit().snapshot.agents.map((a) => a.status)).toContain('working');
+  });
+
+  it('dispensado no meio de um turno, pedir resposta (waiting) traz de volta na hora', () => {
+    const { office, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    office.setStatus('acc:1', 'working');
+    office.dismiss({ agentId: 'acc:1' });
+    office.setStatus('acc:1', 'waiting', 'aprovar');
+    expect(office.commit().snapshot.agents.map((a) => a.status)).toEqual(['waiting']);
   });
 
   it('mesmo status repetido não traz de volta; já dispensado, ou subagente/inexistente, não conta', () => {

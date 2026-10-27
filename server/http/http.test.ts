@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModSummary, OfficeSnapshot, PermissionRequestInfo, UpdateStatus } from '../../shared/types';
 import { AccountsService } from '../accounts/service';
+import type { DiagLog } from '../diag';
 import { setQuiet } from '../log';
 import { NameStore } from '../model/names';
 import { Office, type OfficeDeps } from '../model/office';
@@ -378,6 +379,37 @@ describe('encerrar o expediente (POST /api/dismiss)', () => {
     expect(r.status).toBe(403);
     expect(r.body).toMatch(/próprio computador/);
     expect((await fetch(`${env.base}/api/dismiss`)).status).toBe(405);
+  });
+});
+
+describe('diagnóstico do app (POST /api/diag)', () => {
+  const lines: string[] = [];
+  const diag = { write: (source: string, text: string) => lines.push(`${source}: ${text}`) } as unknown as DiagLog;
+  let env: Awaited<ReturnType<typeof start>>;
+  beforeEach(async () => {
+    lines.length = 0;
+    env = await start({ diag });
+  });
+  afterEach(async () => {
+    await env.close();
+    env.cleanup();
+  });
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    raw(env.base, '/api/diag', { method: 'POST', headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
+
+  it('grava só os eventos válidos (no máximo 20) e responde 204', async () => {
+    const r = await post({ events: [{ kind: 'parada', ms: 5000 }, { kind: 'invalido' }, { kind: 'abertura', detail: 'reload; visible' }] });
+    expect(r.status).toBe(204);
+    expect(lines).toEqual(['app: parada · 5000 ms', 'app: abertura · reload; visible']);
+    await post({ events: Array.from({ length: 30 }, () => ({ kind: 'rede', detail: 'online' })) });
+    expect(lines).toHaveLength(2 + 20);
+  });
+
+  it('400 sem a lista; 403 com Host que não é local; 405 para GET', async () => {
+    expect((await post({})).status).toBe(400);
+    const port = new URL(env.base).port;
+    expect((await post({ events: [] }, { Host: `habblaud.lan:${port}` })).status).toBe(403);
+    expect((await fetch(`${env.base}/api/diag`)).status).toBe(405);
   });
 });
 

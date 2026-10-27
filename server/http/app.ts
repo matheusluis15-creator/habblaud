@@ -22,6 +22,7 @@ import { AUDIO_BODY_MAX, type DictationService } from '../dictation/dictation';
 import type { DeliveryIndex } from '../deliveries/deliveries';
 import type { FileFetcher } from '../deliveries/fetcher';
 import { HOST_WAIT_MS } from '../host-wait';
+import { clientEventLine, type DiagLog } from '../diag';
 
 export interface ApiDeps {
   office: Office;
@@ -32,6 +33,8 @@ export interface ApiDeps {
   inDocker: boolean;
   /** Terminal ligado (ServerConfig.terminal: só com bind local). */
   terminal?: boolean;
+  /** Registro de diagnóstico (server/diag.ts); ausente = rota desligada. */
+  diag?: DiagLog;
   /** Streams do terminal; sem eles o recurso fica desligado mesmo com `terminal`. */
   terminals?: TerminalStreams;
   /**
@@ -693,6 +696,24 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
             const dismissed = office.dismiss(target);
             if (!dismissed) throw new HttpError(404, tr('nada para dispensar: agente ou sala não encontrado, ou já dispensado'));
             sendJson(res, 200, { ok: true, dismissed });
+          })
+          .catch((err) => fail(res, err));
+      return true;
+    }
+    if (path === '/api/diag') {
+      // Eventos do app aberto (página parada, recarga...) para o diagnostico.log; só do próprio computador.
+      if (method !== 'POST') methodNotAllowed(res, 'POST');
+      else if (!deps.diag || !trusted(req)) sendJson(res, 403, { error: denied(req, tr('diagnóstico só pelo próprio computador (http://localhost)')) });
+      else
+        readJson(req)
+          .then((body) => {
+            const events = (body as { events?: unknown })?.events;
+            if (!Array.isArray(events)) throw new HttpError(400, tr('esperado {events: [...]}'));
+            for (const ev of events.slice(0, 20)) {
+              const line = clientEventLine(ev);
+              if (line) deps.diag!.write('app', line);
+            }
+            res.writeHead(204).end();
           })
           .catch((err) => fail(res, err));
       return true;

@@ -1,6 +1,7 @@
 // O app do cliente: store (dados) -> mundo (canvas) -> UI (painéis). Carregado por main.ts depois do dicionário do
 // idioma ativo, porque vários módulos chamam tr() ao carregar.
 import { loadAccess } from './net/access';
+import { startDiag } from './net/diag';
 import { OfficeStore } from './net/store';
 import { createWorld, type WorldApi } from './world';
 import { createUI } from './ui';
@@ -12,6 +13,7 @@ import { getLocale, tr } from '../../shared/i18n';
 export function start(): void {
   // Antes de tudo: o mundo (carteiras) e a UI (preferências) leem o localStorage ao serem criados.
   migrateLegacyKeys(safeLocalStorage());
+  startDiag();
 
   // Idioma escolhido (shared/i18n): leitores de tela e o corretor do navegador seguem o atributo lang.
   document.documentElement.lang = getLocale();

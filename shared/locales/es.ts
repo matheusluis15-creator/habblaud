@@ -1655,6 +1655,8 @@ export const ES: Readonly<Record<string, string>> = {
   "dispensar agentes desligado: só funciona com o Habblaud acessível apenas pelo próprio computador": "despedir agentes está desactivado: solo funciona con Habblaud accesible únicamente desde el propio equipo",
   "dispensar agentes só pelo próprio computador (http://localhost)": "los agentes solo se despiden desde el propio equipo (http://localhost)",
   "esperado {agentId} ou {roomId}": "se esperaba {agentId} o {roomId}",
+  "diagnóstico só pelo próprio computador (http://localhost)": "diagnóstico solo desde este ordenador (http://localhost)",
+  "esperado {events: [...]}": "se esperaba {events: [...]}",
   "nada para dispensar: agente ou sala não encontrado, ou já dispensado": "nada que despedir: agente o sala no encontrados, o ya despedidos",
   "sala não encontrada": "sala no encontrada",
   "rota desconhecida": "ruta desconocida",

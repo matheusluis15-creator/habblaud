@@ -1655,6 +1655,8 @@ export const EN: Readonly<Record<string, string>> = {
   "dispensar agentes desligado: só funciona com o Habblaud acessível apenas pelo próprio computador": "dismissing agents is off: it only works when Habblaud is reachable only from the computer itself",
   "dispensar agentes só pelo próprio computador (http://localhost)": "agents can only be dismissed from the computer running Habblaud (http://localhost)",
   "esperado {agentId} ou {roomId}": "expected {agentId} or {roomId}",
+  "diagnóstico só pelo próprio computador (http://localhost)": "diagnostics only from this computer (http://localhost)",
+  "esperado {events: [...]}": "expected {events: [...]}",
   "nada para dispensar: agente ou sala não encontrado, ou já dispensado": "nothing to dismiss: agent or room not found, or already dismissed",
   "sala não encontrada": "room not found",
   "rota desconhecida": "unknown route",

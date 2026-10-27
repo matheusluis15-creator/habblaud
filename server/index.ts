@@ -24,6 +24,7 @@ import { errMsg, log } from './log';
 import { MaestriWorkspaces } from './model/maestri';
 import { NameStore } from './model/names';
 import { Office } from './model/office';
+import { DiagLog, watchEventLoop } from './diag';
 import { RoomAliases } from './model/room-aliases';
 import { RoomSlotStore } from './model/room-slots';
 import { createPtyRoutes } from './http/pty';
@@ -83,6 +84,10 @@ names.load();
 // Nomes de sala escolhidos pelo usuário (botão direito > Renomear).
 const roomAliases = new RoomAliases(join(config.dataDir, 'rooms.json'));
 roomAliases.load();
+// Diagnóstico: pausas do servidor e eventos do app aberto (página parada, recarga) em <dataDir>/diagnostico.log.
+const diag = new DiagLog(join(config.dataDir, 'diagnostico.log'));
+diag.write('servidor', `iniciado (versão ${config.version})`);
+watchEventLoop(diag);
 
 // Office, contas e fontes de agentes se referenciam (avisos de mudança / fontes): ligação tardia.
 const late: { office?: Office; agents?: SourceSet; permissions?: PermissionRegistry; messages?: MessageRegistry; ptys?: PtyManager; ptyOff?: string } = {};
@@ -374,6 +379,7 @@ const api = createApiHandler({
   version: config.version,
   inDocker: config.inDocker,
   terminal: config.terminal,
+  diag,
   terminals,
   sessions: history,
   timeline: createTimelineHandler({ dir: timelineDir, recording: !!timeline }),

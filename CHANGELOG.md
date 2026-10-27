@@ -12,6 +12,13 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Encerrar o expediente também vale para quem está trabalhando.** Quem era dispensado no meio de um turno voltava
+  em segundos, porque a próxima ferramenta que ele usava o trazia de volta. Agora ele só volta no turno seguinte; um
+  pedido de permissão ou resposta ainda o traz de volta na hora.
+- **Registro de diagnóstico (`diagnostico.log`).** Na pasta de dados, o servidor anota quando o laço de eventos dele
+  fica parado e o app aberto anota quando a página fica parada, a janela é escondida ou mostrada, recarrega ou dá
+  erro (`POST /api/diag`, só pelo próprio computador). Só tempos e rótulos curtos, nunca conteúdo de conversas; passa
+  de 256 KB e o arquivo vira `.log.1`. Serve para descobrir por que o app às vezes trava ou recarrega sozinho.
 - **Avatares sem moldura.** Os bonequinhos da lista, das notificações e do painel aparecem sem a caixa colorida
   de fundo (que na conta do Claude virava um quadrado marrom).
 - **Salas fixas no mesmo lugar.** O lugar de cada sala dos workspaces do Maestri no prédio ficava só na memória e

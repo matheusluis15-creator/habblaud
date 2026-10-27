@@ -41,6 +41,8 @@ import type { WorldMeta } from '../../shared/world/api';
 export const OFFLINE_GRACE_MS = 20_000;
 export const DONE_GRACE_MS = 25_000;
 export const SLOT_COOLDOWN_MS = 30_000;
+/** Depois que o turno de um agente dispensado acaba, os últimos eventos dele ainda não o trazem de volta. */
+export const DISMISS_QUIET_MS = 5_000;
 export const NOTICE_DEDUPE_MS = 10_000;
 /** Aviso "está esperando o shell": no máximo um a cada 10 min por agente. */
 export const SHELL_NOTICE_DEDUPE_MS = 600_000;
@@ -138,6 +140,10 @@ interface AgentRecord {
   dismissedAt?: number;
   /** Já passou o tempo de sair andando: o snapshot deixa de trazer o agente. */
   dismissHidden?: boolean;
+  /** Dispensado no meio de um turno: a atividade desse turno não o traz de volta; vale até ele ficar ocioso. */
+  dismissBusy?: boolean;
+  /** Pouco depois de ficar ocioso, os últimos eventos do turno que acabou ainda não o trazem de volta. */
+  dismissQuietUntil?: number;
   /** Início do turno atual (para "Concluiu em X"). */
   turnStart?: number;
   /** Atividade "Concluiu" sintetizada pela mudança de status (substituída pela do transcript, se vier). */
@@ -327,7 +333,7 @@ export class Office {
     if (existing) {
       // Sessão que voltou durante o período de graça.
       delete existing.removeAt;
-      this.revive(p.id);
+      this.revive(p.id, true);
       this.setStatus(p.id, p.status, p.waitingFor);
       return;
     }
@@ -404,8 +410,14 @@ export class Office {
     if (prev !== status) {
       info.status = status;
       info.statusSince = now;
-      // Voltou a mexer (ou a precisar de você): quem foi dispensado volta ao escritório.
-      if (status !== 'idle' && status !== 'offline' && status !== 'done') this.revive(id);
+      // Voltou a mexer (ou a precisar de você): quem foi dispensado volta ao escritório. Pedir resposta volta sempre;
+      // o turno que já estava rodando na hora da dispensa não conta (ver dismiss).
+      if (status === 'idle' || status === 'done') {
+        if (rec.dismissBusy) {
+          delete rec.dismissBusy;
+          rec.dismissQuietUntil = now + DISMISS_QUIET_MS;
+        }
+      } else if (status !== 'offline') this.revive(id, status === 'waiting');
     }
     if (reason) info.waitingFor = reason;
     else delete info.waitingFor;
@@ -608,16 +620,24 @@ export class Office {
         rec.dismissedAt = now;
         delete rec.dismissHidden;
       }
+      // Dispensar quem está no meio de um turno (ex.: o agente que você está usando agora): o que ele ainda fizer
+      // nesse turno não o traz de volta; só o próximo.
+      delete main.dismissQuietUntil;
+      if (main.info.status === 'working' || main.info.status === 'shell') main.dismissBusy = true;
+      else delete main.dismissBusy;
     }
     if (mains.length) this.markDirty();
     return mains.length;
   }
 
   /** Quem foi dispensado volta (o principal e os ajudantes dele). Sem efeito para quem não foi. */
-  private revive(id: string): void {
+  private revive(id: string, force = false): void {
     let root = this.agents.get(id);
     while (root?.info.parentId) root = this.agents.get(root.info.parentId);
     if (!root || root.dismissedAt === undefined) return;
+    if (!force && (root.dismissBusy || (root.dismissQuietUntil !== undefined && this.now() < root.dismissQuietUntil))) return;
+    delete root.dismissBusy;
+    delete root.dismissQuietUntil;
     for (const rec of [root, ...this.descendants(root.info.id)]) {
       delete rec.dismissedAt;
       delete rec.dismissHidden;
@@ -660,7 +680,13 @@ export class Office {
     if (parent.info.provider) info.provider = parent.info.provider;
     if (p.title) info.title = p.title;
     if (p.background) info.background = true;
-    this.agents.set(p.id, { info, history: [], turnStart: now });
+    const rec: AgentRecord = { info, history: [], turnStart: now };
+    // Pai dispensado no meio do turno: o ajudante novo sai junto, em vez de aparecer sozinho.
+    if (parent.dismissedAt !== undefined) {
+      rec.dismissedAt = parent.dismissedAt;
+      if (parent.dismissHidden) rec.dismissHidden = true;
+    }
+    this.agents.set(p.id, rec);
     this.markDirty();
     return true;
   }

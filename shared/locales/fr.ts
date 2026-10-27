@@ -1533,6 +1533,8 @@ export const FR: Readonly<Record<string, string>> = {
   "dispensar agentes desligado: só funciona com o Habblaud acessível apenas pelo próprio computador": "le renvoi des agents est désactivé : il ne fonctionne que si Habblaud est accessible uniquement depuis l'ordinateur lui-même",
   "dispensar agentes só pelo próprio computador (http://localhost)": "les agents ne se renvoient que depuis l'ordinateur lui-même (http://localhost)",
   "esperado {agentId} ou {roomId}": "{agentId} ou {roomId} attendu",
+  "diagnóstico só pelo próprio computador (http://localhost)": "diagnostic uniquement depuis cet ordinateur (http://localhost)",
+  "esperado {events: [...]}": "{events: [...]} attendu",
   "nada para dispensar: agente ou sala não encontrado, ou já dispensado": "rien à renvoyer : agent ou salle introuvable, ou déjà renvoyé",
   "sala não encontrada": "salle introuvable",
   "rota desconhecida": "route inconnue",
