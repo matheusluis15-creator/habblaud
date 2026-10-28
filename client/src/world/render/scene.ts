@@ -7,6 +7,8 @@ import type { RoomState } from '../sim/room-state';
 import type { WallArtAsset, WorldAssets } from '../assets';
 import type { SeasonalTheme } from '../api';
 import { decorateSeasonalRug, decorateSeasonalWall, seasonalRugColor, seasonalWallStyle } from './seasonal';
+import { roomIdentity } from '../../art/room-identity';
+import { drawNeonFoxPlay } from './neon';
 
 /** Margem acima da área no cache de paredes (itens que passam do topo da face). */
 export const WALL_MARGIN = 16;
@@ -251,6 +253,15 @@ export function buildAreaVis(art: ArtModule, layout: AreaLayout, room: RoomState
       if (it.kind === 'sign') sign = vis;
       else wallItems.push(vis);
       continue;
+    }
+    // PROTÓTIPO: sala com identidade própria troca o pôster pelo letreiro neon
+    if (it.kind === 'poster' && room && roomIdentity(room.info)?.sign === 'foxplay') {
+      const ps = wallSprites(art, 'poster', undefined, 0, vis.seed);
+      if (ps) {
+        const po = wallItemOrigin(vis, ps.base);
+        drawNeonFoxPlay(wctx, po.x, po.y, ps.base.canvas.width, ps.base.canvas.height);
+        continue;
+      }
     }
     // quadros e pôsteres: arte de IA pronta (quando houver) no lugar do procedural
     const ai = it.kind === 'painting' || it.kind === 'poster' ? pickWallArt(assets, it.kind, it.kind === 'poster' ? 1 : it.variant === 'wide' ? 4 : 2, it.variant, vis.seed) : null;

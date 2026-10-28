@@ -3,6 +3,7 @@
 import { partsKey } from '../../../../shared/appearance';
 import type { AgentInfo, OfficeSnapshot, Provider, RoomInfo } from '../../../../shared/types';
 import type { ArtModule, Dir, RoomTheme } from '../../art/api';
+import { applyIdentity } from '../../art/room-identity';
 import type { WorldOptions } from '../api';
 import { COL_W, COMPACT_DELAY_MS, DISMANTLE_DELAY_MS, FOOT_DX, FOOT_DY, MISSING_DEBOUNCE_MS, RUN_SPEED, TILE, WALK_SPEED } from '../constants';
 import { assembleBuilding, type BuildingLayout } from '../layout/building';
@@ -260,10 +261,12 @@ export class Sim {
     } catch {
       theme = FALLBACK_THEME;
     }
+    theme = applyIdentity(theme, r); // PROTÓTIPO: paleta própria por sala
     // a primeira vaga livre do prédio (o slot do servidor só dá a ordem de chegada)
     const slot = this.freeSlot();
     const layout = layoutProjectRoom({ id: r.id, slot, seed: r.seed }, theme);
-    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first && (occupied || !r.pinned), slot);
+    const forceLit = typeof location !== 'undefined' && /luzes=acesas/.test(location.hash + location.search); // PROTÓTIPO: só para ver a sala acesa
+    const rs = new RoomState(r, theme, layout, first ? 'ready' : 'building', now, first && (occupied || !r.pinned || forceLit), slot);
     this.rooms.set(r.id, rs);
     return rs;
   }

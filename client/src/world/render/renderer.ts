@@ -18,6 +18,8 @@ import { buildAnim, furnitureScale, NO_ANIM, sweepDelay, type BuildAnim } from '
 import { daylightModeOf, parseHourParam } from './daylight';
 import { RoomFxRenderer } from './github-fx';
 import { Lighting } from './lighting';
+import { roomIdentity } from '../../art/room-identity';
+import { drawPet, newPet, rectAnchor, stepPet, type RoomPet } from './pet';
 import { Particles } from './particles';
 import { carSprite, propSprite, shadowSprite } from './props';
 import { countBadge, fallbackIcon } from './shell-sprites';
@@ -30,12 +32,13 @@ const enum K {
   Char,
   Prop,
   Car,
+  Pet,
 }
 
 interface Ent {
   k: K;
   y: number;
-  ref: FurnVis | Character | ExteriorProp | Car | null;
+  ref: FurnVis | Character | ExteriorProp | Car | RoomPet | null;
   area: AreaVis | null;
   scale: number;
 }
@@ -93,6 +96,9 @@ export class Renderer {
   private nextCarAt = 0;
   private ents: Ent[] = [];
   private pool: Ent[] = [];
+  /** PROTÓTIPO: bichos das salas com identidade própria (por id da sala). */
+  private pets = new Map<string, RoomPet>();
+  private petSeen = new Set<string>();
   private date = new Date();
   private icons: { x: number; y: number; name: IconName; bounce: number; alpha: number; badge: number }[] = [];
   /** Pipoca, confete e chuva (pool fixo). */
@@ -434,6 +440,30 @@ export class Renderer {
       }
       push(K.Char, ch.depth(), ch, null, 1);
     }
+    // PROTÓTIPO: mascotes das salas com identidade própria
+    this.petSeen.clear();
+    for (const room of this.sim.rooms.values()) {
+      if (room.phase !== 'ready' || !roomIdentity(room.info)?.pet) continue;
+      this.petSeen.add(room.id);
+      // O bicho nasce de novo se a sala mudou de lugar (Sim.compact): a posição antiga ficaria fora dela.
+      const anchor = rectAnchor(room.layout.rect);
+      let pet = this.pets.get(room.id);
+      if (!pet || pet.anchor !== anchor) {
+        const r = room.layout.rect;
+        let spot: { x: number; y: number } | null = null;
+        for (let y = r.y + r.h - 1; y >= r.y && !spot; y--) for (let x = r.x; x < r.x + r.w && !spot; x++) if (this.sim.building.grid.get(x, y) === 1) spot = { x, y };
+        if (!spot) {
+          this.pets.delete(room.id);
+          continue;
+        }
+        this.pets.set(room.id, (pet = newPet(room.id, anchor, spot.x, spot.y)));
+      }
+      if (/luzes=acesas/.test(location.hash)) room.setLight(true, now - 10_000); // PROTÓTIPO: ver a sala acesa
+      stepPet(pet, this.sim.building.grid, room.layout.rect, room.lightOn, now, Math.min(dt, 0.1));
+      if (visible(pet.x - 16, pet.y - 24, 32, 28)) push(K.Pet, pet.y, pet, null, 1);
+    }
+    // sala desmontada ou sem bicho: o estado dele não fica para trás
+    if (this.pets.size > this.petSeen.size) for (const id of [...this.pets.keys()]) if (!this.petSeen.has(id)) this.pets.delete(id);
     for (const prop of this.exterior.props) {
       if (!visible(prop.x - 24, prop.y - 56, 48, 60)) continue;
       let alpha = 1;
@@ -484,6 +514,13 @@ export class Renderer {
         case K.Car:
           this.drawCar(e.ref as Car);
           break;
+        case K.Pet: {
+          const pet = e.ref as RoomPet;
+          const top = drawPet(ctx, pet, now);
+          const z = pet.state === 'sleep' ? this.icon('zzz') : null;
+          if (z) ctx.drawImage(z.canvas, Math.round(top.x - z.ax + 6), Math.round(top.y - z.ay - 2 - Math.sin(now / 500) * 1.5));
+          break;
+        }
       }
     }
     this.drawPingPong(now);
