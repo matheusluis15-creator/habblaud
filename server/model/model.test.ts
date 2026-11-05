@@ -638,6 +638,44 @@ describe('Office: encerrar o expediente (dispensar)', () => {
     office.setStatus('acc:1', 'idle');
     expect(office.commit().snapshot.agents.map((a) => a.status)).toEqual(['offline', 'done']);
   });
+
+  it('dismissedRooms: só a sala em que todos os principais foram dispensados, e some quando alguém volta', () => {
+    const { office, advance, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    main(office, 'acc:2', '/p/a', now());
+    main(office, 'acc:3', '/p/b', now());
+    expect(office.dismissedRooms()).toEqual([]);
+    // Um só dos dois da sala /p/a: a sala não está dispensada.
+    office.dismiss({ agentId: 'acc:1' });
+    expect(office.dismissedRooms()).toEqual([]);
+    // O segundo fecha a sala; /p/b segue com gente.
+    office.dismiss({ agentId: 'acc:2' });
+    expect(office.dismissedRooms()).toEqual([{ roomId: '/p/a', since: now() }]);
+    // Continua listada depois que os agentes já saíram do snapshot (o executor não depende da janela de 20 s).
+    advance(OFFLINE_GRACE_MS + 1);
+    office.tick();
+    office.commit();
+    expect(office.dismissedRooms().map((r) => r.roomId)).toEqual(['/p/a']);
+    // Alguém volta: a sala deixa de estar dispensada.
+    office.addActivity('acc:1', act('nova', now()), true);
+    expect(office.dismissedRooms()).toEqual([]);
+  });
+
+  it('dismissedRooms: sessão encerrada não conta como dispensa', () => {
+    const { office, now } = makeOffice();
+    main(office, 'acc:1', '/p/a', now());
+    main(office, 'acc:2', '/p/a', now());
+    office.closeMain('acc:1');
+    office.closeMain('acc:2');
+    expect(office.dismissedRooms()).toEqual([]);
+    // Um fechou a sessão e o outro foi dispensado: a dispensa sozinha fecha a sala (quem fechou já não está lá).
+    const b = makeOffice();
+    main(b.office, 'acc:1', '/p/a', b.now());
+    main(b.office, 'acc:2', '/p/a', b.now());
+    b.office.closeMain('acc:1');
+    b.office.dismiss({ agentId: 'acc:2' });
+    expect(b.office.dismissedRooms().map((r) => r.roomId)).toEqual(['/p/a']);
+  });
 });
 
 describe('Office: personagem do projeto', () => {

@@ -700,6 +700,15 @@ export function createApiHandler(deps: ApiDeps): (req: IncomingMessage, res: Ser
           .catch((err) => fail(res, err));
       return true;
     }
+    if (path === '/api/dismissed-rooms') {
+      // Salas inteiras dispensadas ("encerrar o expediente"), para quem descarrega o workspace do Maestri. Só leitura,
+      // mas só pelo próprio computador (revela o que está dispensado).
+      if (!isRead) methodNotAllowed(res, 'GET');
+      else if (!deps.terminal) sendJson(res, 403, { error: tr('dispensar agentes desligado: só funciona com o Habblaud acessível apenas pelo próprio computador') });
+      else if (!trusted(req)) sendJson(res, 403, { error: denied(req, tr('dispensar agentes só pelo próprio computador (http://localhost)')) });
+      else sendJson(res, 200, { rooms: office.dismissedRooms() });
+      return true;
+    }
     if (path === '/api/diag') {
       // Eventos do app aberto (página parada, recarga...) para o diagnostico.log; só do próprio computador.
       if (method !== 'POST') methodNotAllowed(res, 'POST');

@@ -380,6 +380,20 @@ describe('encerrar o expediente (POST /api/dismiss)', () => {
     expect(r.body).toMatch(/próprio computador/);
     expect((await fetch(`${env.base}/api/dismiss`)).status).toBe(405);
   });
+
+  it('GET /api/dismissed-rooms lista a sala inteira dispensada; 403 com Host não local; 405 para POST', async () => {
+    const roomId = env.office.get('.claude:1')!.roomId;
+    const list = async () => JSON.parse((await raw(env.base, '/api/dismissed-rooms', { method: 'GET' })).body) as { rooms: Array<{ roomId: string; since: number }> };
+    expect((await list()).rooms).toEqual([]);
+    await post({ roomId });
+    const { rooms } = await list();
+    expect(rooms.map((r) => r.roomId)).toEqual([roomId]);
+    expect(rooms[0].since).toBeGreaterThan(0);
+    const port = new URL(env.base).port;
+    expect((await raw(env.base, '/api/dismissed-rooms', { method: 'GET', headers: { Host: `habblaud.lan:${port}` } })).status).toBe(403);
+    expect((await post({})).status).toBe(400);
+    expect((await raw(env.base, '/api/dismissed-rooms', { method: 'POST', headers: JSON_HEADERS, body: '{}' })).status).toBe(405);
+  });
 });
 
 describe('diagnóstico do app (POST /api/diag)', () => {

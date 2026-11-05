@@ -630,6 +630,23 @@ export class Office {
     return mains.length;
   }
 
+  /**
+   * Salas inteiras dispensadas: têm ao menos um agente principal dispensado e nenhum outro presente (sem sessão
+   * encerrada nem dispensa). Vale até alguém voltar; quem encerrou a sessão não conta. Quem consome (o executor de
+   * `descarregar-workspaces.mjs`) usa `since` para agir uma vez por dispensa.
+   */
+  dismissedRooms(): Array<{ roomId: string; since: number }> {
+    const rooms = new Map<string, { since: number; present: boolean }>();
+    for (const r of this.agents.values()) {
+      if (r.info.kind !== 'main' || r.removeAt !== undefined) continue;
+      const room = rooms.get(r.info.roomId) ?? { since: 0, present: false };
+      if (r.dismissedAt === undefined) room.present = true;
+      else room.since = Math.max(room.since, r.dismissedAt);
+      rooms.set(r.info.roomId, room);
+    }
+    return [...rooms].filter(([, v]) => !v.present && v.since > 0).map(([roomId, v]) => ({ roomId, since: v.since }));
+  }
+
   /** Quem foi dispensado volta (o principal e os ajudantes dele). Sem efeito para quem não foi. */
   private revive(id: string, force = false): void {
     let root = this.agents.get(id);

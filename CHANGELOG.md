@@ -12,6 +12,10 @@ do meio (0.**3**.0).
 
 ### Adicionado
 
+- **Salas inteiras dispensadas, para quem descarrega o workspace do Maestri.** Nova `GET /api/dismissed-rooms`
+  (só pelo próprio computador) lista as salas em que todos os agentes principais foram dispensados e ninguém voltou, com
+  o momento da dispensa. Quem encerrou a sessão não conta. Quem consome decide o que fazer (o `descarregar-workspaces.mjs`
+  do escritório roda `maestri workspace unload`).
 - **Encerrar o expediente também vale para quem está trabalhando.** Quem era dispensado no meio de um turno voltava
   em segundos, porque a próxima ferramenta que ele usava o trazia de volta. Agora ele só volta no turno seguinte; um
   pedido de permissão ou resposta ainda o traz de volta na hora.
